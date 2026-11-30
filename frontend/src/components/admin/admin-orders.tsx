@@ -353,6 +353,11 @@ function OrderDetails({ id }: { id: string }) {
                     {item.name} × {item.quantity}
                   </p>
                   {options && <p className="text-muted-foreground">{options}</p>}
+                  {item.extra_grams > 0 && (
+                    <p className="text-muted-foreground">
+                      Extra portion request: +{item.extra_grams} g
+                    </p>
+                  )}
                 </div>
                 <p className="shrink-0 tabular-nums">
                   {formatOrderAmount(Number(item.unit_price) * item.quantity)}

@@ -8,11 +8,20 @@ import type { Meal } from "@/lib/catalog-api";
 import { useCartStore } from "@/stores/cart-store";
 import { goalLabels, mealAmount, mealMacros, mealPrice } from "./menu/meal-display";
 import { getLocalMealImage, MenuMealImage } from "./menu/meal-image";
+import { PortionGramsControl } from "./menu/portion-grams-control";
 
-export function MenuMealCard({ meal }: { meal: Meal }) {
+export function MenuMealCard({
+  meal,
+  customizePortion = false,
+}: {
+  meal: Meal;
+  customizePortion?: boolean;
+}) {
   const [added, setAdded] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [extraGrams, setExtraGrams] = useState(0);
+  const [portionValid, setPortionValid] = useState(true);
   const signInLink = useRef<HTMLAnchorElement>(null);
   const addItem = useCartStore((state) => state.addItem);
   const isLoading = useCartStore((state) => state.isLoading);
@@ -33,7 +42,7 @@ export function MenuMealCard({ meal }: { meal: Meal }) {
       setNeedsSignIn(true);
       return;
     }
-    const success = await addItem(meal.id);
+    const success = await addItem(meal.id, [], extraGrams);
     if (success) {
       setAdded((count) => count + 1);
     } else {
@@ -70,6 +79,14 @@ export function MenuMealCard({ meal }: { meal: Meal }) {
             </div>
           ))}
         </dl>
+        {customizePortion && (
+          <PortionGramsControl
+            value={extraGrams}
+            onChange={setExtraGrams}
+            disabled={meal.is_available !== true || isLoading}
+            onValidityChange={setPortionValid}
+          />
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             to="/meal/$id"
@@ -90,7 +107,7 @@ export function MenuMealCard({ meal }: { meal: Meal }) {
               type="button"
               size="sm"
               className="min-h-11 gap-1.5 px-3"
-              disabled={meal.is_available !== true || isLoading}
+              disabled={meal.is_available !== true || isLoading || !portionValid}
               onClick={() => void handleQuickAdd()}
               aria-label={`${added ? "Added" : "Add to cart"}: ${meal.name}`}
             >

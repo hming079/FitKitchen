@@ -100,6 +100,11 @@ export function OrderDetails({ order }: { order: Order }) {
                       {item.options.map(({ name }) => name).join(", ")}
                     </p>
                   ) : null}
+                  {item.extra_grams ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Extra portion request: +{item.extra_grams} g
+                    </p>
+                  ) : null}
                 </div>
                 <p className="shrink-0 font-medium tabular-nums">
                   {money.format(item.unit_price * item.quantity)}

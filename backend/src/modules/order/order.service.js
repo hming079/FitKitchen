@@ -29,7 +29,7 @@ async function ensureCart(db, userId, lock = false) {
 async function cartData(db, userId) {
   const cartId = await ensureCart(db, userId);
   const { rows } = await db.query(
-    `SELECT ci.id, ci.meal_id, ci.quantity, ci.options,
+    `SELECT ci.id, ci.meal_id, ci.quantity, ci.options, ci.extra_grams,
                 m.name, m.description, m.image_url, m.price, m.calories, m.protein_g, m.carbs_g, m.fat_g,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
                     'id', o.id, 'name', o.name, 'price_adjustment', o.price_adjustment,
@@ -79,7 +79,7 @@ async function listCart(userId) {
   return cartData(pool, userId);
 }
 
-async function addCartItem(userId, { meal_id, quantity, option_ids }) {
+async function addCartItem(userId, { meal_id, quantity, option_ids, extra_grams = 0 }) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -109,8 +109,8 @@ async function addCartItem(userId, { meal_id, quantity, option_ids }) {
       options = result.rows.map((row) => String(row.id));
     }
     const lines = await client.query(
-      "SELECT id, quantity FROM cart_items WHERE cart_id = $1 AND meal_id = $2 AND options IS NULL ORDER BY id FOR UPDATE",
-      [cartId, meal_id],
+      "SELECT id, quantity FROM cart_items WHERE cart_id = $1 AND meal_id = $2 AND extra_grams = $3 AND options IS NULL ORDER BY id FOR UPDATE",
+      [cartId, meal_id, extra_grams],
     );
     let match = null;
     for (const line of lines.rows) {
@@ -152,8 +152,8 @@ async function addCartItem(userId, { meal_id, quantity, option_ids }) {
           "Your cart has reached its 100-line limit",
         );
       const inserted = await client.query(
-        "INSERT INTO cart_items (cart_id, meal_id, quantity, options) VALUES ($1, $2, $3, NULL) RETURNING id",
-        [cartId, meal_id, quantity],
+        "INSERT INTO cart_items (cart_id, meal_id, quantity, extra_grams, options) VALUES ($1, $2, $3, $4, NULL) RETURNING id",
+        [cartId, meal_id, quantity, extra_grams],
       );
       lineId = inserted.rows[0].id;
       if (options.length) {
@@ -240,7 +240,7 @@ async function checkout(
         "Choose one of your saved delivery addresses",
       );
     const items = await client.query(
-      `SELECT ci.id, ci.meal_id, ci.quantity, m.name, m.price, m.calories, m.protein_g, m.carbs_g, m.fat_g,
+      `SELECT ci.id, ci.meal_id, ci.quantity, ci.extra_grams, m.name, m.price, m.calories, m.protein_g, m.carbs_g, m.fat_g,
                     COALESCE((SELECT jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name,
                         'price_adjustment', o.price_adjustment, 'calories_adjustment', o.calories_adjustment,
                         'protein_g_adjustment', o.protein_g_adjustment, 'carbs_g_adjustment', o.carbs_g_adjustment,
@@ -315,8 +315,8 @@ async function checkout(
           0,
         );
       await client.query(
-        `INSERT INTO order_items (order_id, meal_id, quantity, unit_price, calories_snapshot, protein_snapshot, carbs_snapshot, fat_snapshot, options)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+        `INSERT INTO order_items (order_id, meal_id, quantity, unit_price, calories_snapshot, protein_snapshot, carbs_snapshot, fat_snapshot, extra_grams, options)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
         [
           order.rows[0].id,
           item.meal_id,
@@ -326,6 +326,7 @@ async function checkout(
           Number(item.protein_g) + adjust("protein_g"),
           Number(item.carbs_g) + adjust("carbs_g"),
           Number(item.fat_g) + adjust("fat_g"),
+          item.extra_grams,
           JSON.stringify(item.customizations),
         ],
       );
@@ -342,6 +343,7 @@ async function checkout(
         meal_id: String(item.meal_id),
         name: item.name,
         quantity: item.quantity,
+        extra_grams: item.extra_grams,
         unit_price: money(
           Math.max(
             0,
@@ -374,7 +376,8 @@ async function listOrders(userId, { page, page_size }) {
     const result = await client.query(
       `SELECT o.id, o.created_at, to_char(o.delivery_date, 'YYYY-MM-DD') AS delivery_date,
               o.total_amount, o.shipping_fee, o.status, o.payment_method, o.payment_status, o.delivery_time_slot,
-              COALESCE(string_agg(COALESCE(m.name, 'Meal no longer available') || ' x' || oi.quantity,
+              COALESCE(string_agg(COALESCE(m.name, 'Meal no longer available') || ' x' || oi.quantity ||
+                CASE WHEN oi.extra_grams > 0 THEN ' (+' || oi.extra_grams::text || ' g each)' ELSE '' END,
                 ', ' ORDER BY oi.id), '') AS items_summary
        FROM customer_orders o
        LEFT JOIN order_items oi ON oi.order_id = o.id
@@ -410,7 +413,7 @@ async function findOrder(db, userId, id) {
 
 async function getOrderItems(id) {
   const items = await pool.query(
-    `SELECT oi.id, oi.meal_id, COALESCE(m.name, 'Meal no longer available') AS name, oi.quantity, oi.unit_price,
+    `SELECT oi.id, oi.meal_id, COALESCE(m.name, 'Meal no longer available') AS name, oi.quantity, oi.extra_grams, oi.unit_price,
                 oi.calories_snapshot, oi.protein_snapshot, oi.carbs_snapshot, oi.fat_snapshot, oi.options
          FROM order_items oi LEFT JOIN meals m ON m.id = oi.meal_id WHERE oi.order_id = $1 ORDER BY oi.id`,
     [id],

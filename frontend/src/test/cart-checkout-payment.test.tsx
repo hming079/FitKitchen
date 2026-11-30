@@ -17,6 +17,7 @@ const cart = {
       id: "10",
       meal_id: "1",
       quantity: 1,
+      extra_grams: 0,
       name: "Grilled chicken with asparagus",
       description: null,
       image_url: null,

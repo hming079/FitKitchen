@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EXTRA_GRAMS_STEP, MAX_EXTRA_GRAMS } from "@/lib/portion-grams";
 
 // Temporary integration slot until the account module owns token storage.
 // Call setAccessToken from the real login flow; role is always read from /api/session.
@@ -147,6 +148,7 @@ export const adminOrderDetailsSchema = z.object({
         id,
         name: z.string(),
         quantity: z.number(),
+        extra_grams: z.number().int().min(0).max(MAX_EXTRA_GRAMS).multipleOf(EXTRA_GRAMS_STEP),
         unit_price: z.string(),
         options: z.unknown(),
       }),

@@ -82,6 +82,8 @@ CREATE TABLE cart_items (
     cart_id BIGINT REFERENCES carts(id) ON DELETE CASCADE,
     meal_id BIGINT REFERENCES meals(id) ON DELETE CASCADE,
     quantity INTEGER NOT NULL CHECK (quantity > 0),
+    extra_grams INTEGER NOT NULL DEFAULT 0 CONSTRAINT cart_items_extra_grams_check
+        CHECK (extra_grams BETWEEN 0 AND 500 AND extra_grams % 50 = 0),
     options JSONB, -- Lưu tùy chỉnh upsize/topping (VD: {"extra_meat": "50g bò"})
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -111,6 +113,8 @@ CREATE TABLE order_items (
     protein_snapshot NUMERIC(8,2) NOT NULL,
     carbs_snapshot NUMERIC(8,2) NOT NULL,
     fat_snapshot NUMERIC(8,2) NOT NULL,
+    extra_grams INTEGER NOT NULL DEFAULT 0 CONSTRAINT order_items_extra_grams_check
+        CHECK (extra_grams BETWEEN 0 AND 500 AND extra_grams % 50 = 0),
     options JSONB, -- Snapshot tùy chỉnh upsize/topping lúc đặt hàng
     expected_delivery_date DATE -- Ngày dự kiến giao món này (phục vụ gói ăn nhiều ngày)
 );
