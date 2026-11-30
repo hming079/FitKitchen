@@ -418,6 +418,34 @@ it("offers sign-in on a guest quick add without contacting the cart", async () =
   expect(fetch).toHaveBeenCalledOnce();
 });
 
+it("adds a menu meal with its selected extra grams", async () => {
+  setAccessToken("customer-token");
+  const addItem = vi.spyOn(useCartStore.getState(), "addItem").mockResolvedValue(true);
+  mockFetch(() => page([meal]));
+  await show();
+  const card = within(await menu().findByRole("article"));
+  fireEvent.click(card.getByRole("button", { name: "Increase extra portion by 50 grams" }));
+  fireEvent.click(card.getByRole("button", { name: "Increase extra portion by 50 grams" }));
+  expect(card.getByRole("spinbutton", { name: "Extra portion (g)" })).toHaveValue(100);
+  fireEvent.click(card.getByRole("button", { name: `Add to cart: ${meal.name}` }));
+  expect(await card.findByRole("button", { name: `Added: ${meal.name}` })).toBeVisible();
+  expect(addItem).toHaveBeenCalledWith(meal.id, [], 100);
+});
+
+it("blocks adding a menu meal while manually entered grams are invalid", async () => {
+  setAccessToken("customer-token");
+  const addItem = vi.spyOn(useCartStore.getState(), "addItem").mockResolvedValue(true);
+  mockFetch(() => page([meal]));
+  await show();
+  const card = within(await menu().findByRole("article"));
+  fireEvent.change(card.getByRole("spinbutton", { name: "Extra portion (g)" }), {
+    target: { value: "550" },
+  });
+  expect(card.getByRole("alert")).toHaveTextContent("Enter a multiple of 50 from 0 to 500 g.");
+  expect(card.getByRole("button", { name: `Add to cart: ${meal.name}` })).toBeDisabled();
+  expect(addItem).not.toHaveBeenCalled();
+});
+
 it("passes selected option IDs to the signed-in cart", async () => {
   setAccessToken("customer-token");
   const addItem = vi.spyOn(useCartStore.getState(), "addItem").mockResolvedValue(true);
@@ -428,7 +456,13 @@ it("passes selected option IDs to the signed-in cart", async () => {
   });
   await show(`/meal/${meal.id}`);
   fireEvent.click(await screen.findByRole("checkbox", { name: extraChicken.name }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Increase extra portion by 50 grams" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Increase extra portion by 50 grams" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
   expect(await screen.findByRole("button", { name: "Added to cart" })).toBeVisible();
-  expect(addItem).toHaveBeenCalledWith(meal.id, [extraChicken.id]);
+  expect(addItem).toHaveBeenCalledWith(meal.id, [extraChicken.id], 100);
 });

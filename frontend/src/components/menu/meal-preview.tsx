@@ -17,6 +17,7 @@ import { ACCESS_TOKEN_KEY } from "@/lib/admin-api";
 import { menuApi } from "@/lib/menu-api";
 import { mealAmount, mealMacros, mealPrice } from "./meal-display";
 import { useCartStore } from "@/stores/cart-store";
+import { PortionGramsControl } from "./portion-grams-control";
 
 const measures = [{ key: "price", label: "Price", unit: "" }, ...mealMacros] as const;
 
@@ -24,8 +25,16 @@ function formatMeasure(value: number, unit: string) {
   return unit ? `${mealAmount.format(value)} ${unit}` : mealPrice.format(value);
 }
 
-export function MealPreview({ meal }: { meal: Meal }) {
+export function MealPreview({
+  meal,
+  customizePortion = false,
+}: {
+  meal: Meal;
+  customizePortion?: boolean;
+}) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [extraGrams, setExtraGrams] = useState(0);
+  const [portionValid, setPortionValid] = useState(true);
   const [added, setAdded] = useState(0);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [cartError, setCartError] = useState<string | null>(null);
@@ -75,6 +84,7 @@ export function MealPreview({ meal }: { meal: Meal }) {
     const success = await addItem(
       meal.id,
       chosen.map(({ id }) => id),
+      extraGrams,
     );
     if (success) setAdded((count) => count + 1);
     else setCartError(useCartStore.getState().error ?? "Could not add this meal.");
@@ -132,6 +142,16 @@ export function MealPreview({ meal }: { meal: Meal }) {
           <h2 id="meal-options" className="font-display text-xl font-semibold">
             Customize your portion
           </h2>
+          {customizePortion && (
+            <div className="mt-3 max-w-sm">
+              <PortionGramsControl
+                value={extraGrams}
+                onChange={setExtraGrams}
+                disabled={adding}
+                onValidityChange={setPortionValid}
+              />
+            </div>
+          )}
           {query.isPending && (
             <p role="status" className="mt-2 text-sm">
               Loading options…
@@ -227,7 +247,13 @@ export function MealPreview({ meal }: { meal: Meal }) {
             </Button>
           ) : (
             <Button
-              disabled={meal.is_available !== true || adding || query.isPending || query.isError}
+              disabled={
+                meal.is_available !== true ||
+                adding ||
+                query.isPending ||
+                query.isError ||
+                !portionValid
+              }
               className="min-h-11"
               onClick={() => void handleAdd()}
             >

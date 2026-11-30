@@ -1,4 +1,6 @@
 const MAX_QUANTITY = 99;
+const MAX_EXTRA_GRAMS = 500;
+const EXTRA_GRAMS_STEP = 50;
 
 function invalid(message) {
   const error = new Error(message);
@@ -26,7 +28,9 @@ function bodyObject(body, allowed) {
 function validateCartItem(body, { partial = false } = {}) {
   bodyObject(
     body,
-    partial ? ["quantity"] : ["meal_id", "quantity", "option_ids"],
+    partial
+      ? ["quantity"]
+      : ["meal_id", "quantity", "option_ids", "extra_grams"],
   );
   const data = {};
   if (!partial || body.meal_id !== undefined)
@@ -49,6 +53,17 @@ function validateCartItem(body, { partial = false } = {}) {
     ].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
     if (data.option_ids.length !== options.length)
       invalid("option_ids cannot contain duplicates");
+  }
+  if (!partial) {
+    const extra_grams = body.extra_grams === undefined ? 0 : body.extra_grams;
+    if (
+      !Number.isInteger(extra_grams) ||
+      extra_grams < 0 ||
+      extra_grams > MAX_EXTRA_GRAMS ||
+      extra_grams % EXTRA_GRAMS_STEP !== 0
+    )
+      invalid(`extra_grams must be a multiple of ${EXTRA_GRAMS_STEP} from 0 to ${MAX_EXTRA_GRAMS}`);
+    data.extra_grams = extra_grams;
   }
   return data;
 }
@@ -113,4 +128,6 @@ module.exports = {
   validateCheckout,
   validatePage,
   positiveId,
+  MAX_EXTRA_GRAMS,
+  EXTRA_GRAMS_STEP,
 };

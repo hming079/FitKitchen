@@ -394,7 +394,7 @@ function Menu() {
               {meals.length > 0 ? (
                 <div className={mealGrid}>
                   {meals.map((meal) => (
-                    <MenuMealCard key={meal.id} meal={meal} />
+                    <MenuMealCard key={meal.id} meal={meal} customizePortion />
                   ))}
                 </div>
               ) : (

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { api, paginationSchema, sessionSchema } from "@/lib/admin-api";
+import { EXTRA_GRAMS_STEP, MAX_EXTRA_GRAMS } from "@/lib/portion-grams";
 
 function requestApi<S extends z.ZodTypeAny>(path: string, schema: S, options: RequestInit = {}) {
   return api(path, schema as unknown as z.ZodType<z.output<S>>, options);
@@ -20,6 +21,7 @@ const cartItemSchema = z.object({
   id,
   meal_id: id,
   quantity: z.number().int().positive(),
+  extra_grams: z.number().int().min(0).max(MAX_EXTRA_GRAMS).multipleOf(EXTRA_GRAMS_STEP),
   name: z.string(),
   description: z.string().nullable(),
   image_url: z.string().nullable(),
@@ -60,6 +62,13 @@ const orderItemSchema = z.object({
   meal_id: id.nullable(),
   name: z.string(),
   quantity: z.number().int().positive(),
+  extra_grams: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_EXTRA_GRAMS)
+    .multipleOf(EXTRA_GRAMS_STEP)
+    .optional(),
   unit_price: amount,
   calories_snapshot: amount.optional(),
   protein_snapshot: amount.optional(),
@@ -173,10 +182,10 @@ export const orderApi = {
   session: (signal?: AbortSignal) =>
     requestApi("/session", sessionSchema, signal ? { signal } : {}),
   cart: () => requestApi("/cart", cartSchema),
-  addItem: (meal_id: string, quantity: number, option_ids: string[]) =>
+  addItem: (meal_id: string, quantity: number, option_ids: string[], extra_grams = 0) =>
     requestApi("/cart/items", cartSchema, {
       method: "POST",
-      body: JSON.stringify({ meal_id, quantity, option_ids }),
+      body: JSON.stringify({ meal_id, quantity, option_ids, extra_grams }),
     }),
   updateItem: (itemId: string, quantity: number) =>
     requestApi(`/cart/items/${encodeURIComponent(itemId)}`, cartSchema, {

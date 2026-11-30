@@ -11,7 +11,7 @@ interface CartState {
   isLoaded: boolean;
   error: string | null;
   loadCart: () => Promise<void>;
-  addItem: (mealId: string, optionIds?: string[]) => Promise<boolean>;
+  addItem: (mealId: string, optionIds?: string[], extraGrams?: number) => Promise<boolean>;
   updateQuantity: (itemId: string, quantity: number) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
   replace: (cart: Cart) => void;
@@ -64,10 +64,10 @@ export const useCartStore = create<CartState>((set, get) => ({
       set({ isLoading: false });
     }
   },
-  addItem: async (mealId, optionIds = []) => {
+  addItem: async (mealId, optionIds = [], extraGrams = 0) => {
     set({ isLoading: true, error: null });
     try {
-      get().replace((await orderApi.addItem(mealId, 1, optionIds)).data);
+      get().replace((await orderApi.addItem(mealId, 1, optionIds, extraGrams)).data);
       return true;
     } catch (error) {
       set({ error: messageFor(error) });
