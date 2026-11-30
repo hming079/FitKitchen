@@ -17,6 +17,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MenuRouteImport } from './routes/menu'
 import { Route as NutritionRouteImport } from './routes/nutrition'
 import { Route as PlansRouteImport } from './routes/plans'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AccountIndexRouteImport } from './routes/account.index'
 import { Route as AccountOrdersRouteImport } from './routes/account.orders'
 import { Route as AccountPlansRouteImport } from './routes/account.plans'
@@ -65,6 +66,11 @@ const PlansRoute = PlansRouteImport.update({
   path: '/plans',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountIndexRoute = AccountIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/menu': typeof MenuRoute
   '/nutrition': typeof NutritionRoute
   '/plans': typeof PlansRoute
+  '/signup': typeof SignupRoute
   '/account/orders': typeof AccountOrdersRoute
   '/account/plans': typeof AccountPlansRoute
   '/account/tracker': typeof AccountTrackerRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/menu': typeof MenuRoute
   '/nutrition': typeof NutritionRoute
   '/plans': typeof PlansRoute
+  '/signup': typeof SignupRoute
   '/account/orders': typeof AccountOrdersRoute
   '/account/plans': typeof AccountPlansRoute
   '/account/tracker': typeof AccountTrackerRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/menu': typeof MenuRoute
   '/nutrition': typeof NutritionRoute
   '/plans': typeof PlansRoute
+  '/signup': typeof SignupRoute
   '/account/orders': typeof AccountOrdersRoute
   '/account/plans': typeof AccountPlansRoute
   '/account/tracker': typeof AccountTrackerRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/menu'
     | '/nutrition'
     | '/plans'
+    | '/signup'
     | '/account/orders'
     | '/account/plans'
     | '/account/tracker'
@@ -179,6 +189,7 @@ export interface FileRouteTypes {
     | '/menu'
     | '/nutrition'
     | '/plans'
+    | '/signup'
     | '/account/orders'
     | '/account/plans'
     | '/account/tracker'
@@ -196,6 +207,7 @@ export interface FileRouteTypes {
     | '/menu'
     | '/nutrition'
     | '/plans'
+    | '/signup'
     | '/account/orders'
     | '/account/plans'
     | '/account/tracker'
@@ -214,6 +226,7 @@ export interface RootRouteChildren {
   MenuRoute: typeof MenuRoute
   NutritionRoute: typeof NutritionRoute
   PlansRoute: typeof PlansRoute
+  SignupRoute: typeof SignupRoute
   MealIdRoute: typeof MealIdRoute
   PaymentResultRoute: typeof PaymentResultRoute
   ProductHandleRoute: typeof ProductHandleRoute
@@ -275,6 +288,13 @@ declare module '@tanstack/react-router' {
       path: '/plans'
       fullPath: '/plans'
       preLoaderRoute: typeof PlansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account/': {
@@ -355,6 +375,7 @@ const rootRouteChildren: RootRouteChildren = {
   MenuRoute: MenuRoute,
   NutritionRoute: NutritionRoute,
   PlansRoute: PlansRoute,
+  SignupRoute: SignupRoute,
   MealIdRoute: MealIdRoute,
   PaymentResultRoute: PaymentResultRoute,
   ProductHandleRoute: ProductHandleRoute,
