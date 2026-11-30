@@ -191,7 +191,7 @@ function LoginPage() {
             <p className="mt-5 text-center text-[14px] text-muted-foreground">
               Don’t have an account?{" "}
               <Link
-                to="/"
+                to="/signup"
                 className="font-bold text-foreground underline decoration-coral decoration-2 underline-offset-4 hover:text-coral"
               >
                 Sign up

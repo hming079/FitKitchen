@@ -48,7 +48,7 @@ function createRateLimiter({
             return res.status(429).json({
                 success: false,
                 code: "RATE_LIMITED",
-                message: "Too many sign-in attempts. Please try again later."
+                message: "Too many authentication attempts. Please try again later."
             });
         }
 

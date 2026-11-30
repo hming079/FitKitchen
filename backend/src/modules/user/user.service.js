@@ -55,8 +55,8 @@ class UserService {
         return result.rows[0];
     }
 
-    async create(data) {
-        const result = await pool.query(
+    async create(data, executor = pool) {
+        const result = await executor.query(
             `INSERT INTO users
                 (email, password_hash, full_name, phone, fitness_goal, target_calories, role)
              VALUES ($1, $2, $3, $4, $5, $6, 'CUSTOMER')

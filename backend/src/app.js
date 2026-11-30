@@ -34,6 +34,7 @@ app.use(categoryModule.basePath, categoryModule.router);
 app.use(productModule.basePath, productModule.router);
 app.use(userModule.basePath, userModule.router);
 app.post("/api/auth/login", createRateLimiter());
+app.post("/api/auth/register", createRateLimiter({ maxRequests: 5 }));
 app.use(authModule.basePath, authModule.router);
 app.use(adminModule.basePath, adminModule.router);
 app.use(subscriptionModule.basePath, subscriptionModule.router);
