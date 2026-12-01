@@ -12,12 +12,14 @@ const profileSchema = z.object({
 });
 const dataSchema = z.object({
   profile: profileSchema,
+  goal_type: z.enum(["CUT", "BULK", "MAINTAIN"]),
   targets: z.object({
     bmr: z.number(),
     tdee: z.number(),
     target_calories: z.number(),
     macros: z.object({ protein_g: z.number(), fat_g: z.number(), carbs_g: z.number() }),
   }),
+  intake: z.object({ calories: z.number(), protein_g: z.number(), carbs_g: z.number(), fat_g: z.number() }).nullable(),
   recommendations: z.record(
     z.string(),
     z.array(mealSchema.extend({ recommendation_score: z.number() })),

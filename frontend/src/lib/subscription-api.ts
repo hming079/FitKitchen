@@ -58,6 +58,7 @@ export const subscriptionPhaseSchema = z.enum([
   "IN_PROGRESS",
   "UPCOMING",
   "PENDING",
+  "PAUSED",
   "ENDED",
   "CANCELLED",
 ]);
@@ -89,7 +90,9 @@ const customerDeliverySchema = z.object({
   id,
   delivery_date: calendarDate,
   delivery_time_slot: nullableText,
-  status: z.string(),
+  status: z.enum(["SCHEDULED", "LOCKED", "DELIVERED", "PAUSED", "CANCELLED"]),
+  cutoff_at: nullableText.optional(),
+  meal_count: z.number().int().nonnegative().default(0),
   meals: z.array(
     z.object({
       slot_number: z.number().int().positive(),
@@ -104,6 +107,14 @@ const customerDeliverySchema = z.object({
     }),
   ),
 });
+const subscriptionTimelineDeliverySchema = z.object({
+  id,
+  delivery_date: calendarDate,
+  status: z.enum(["SCHEDULED", "LOCKED", "DELIVERED", "PAUSED", "CANCELLED"]),
+  cutoff_at: nullableText,
+  meal_count: z.number().int().nonnegative(),
+});
+export type SubscriptionTimelineDelivery = z.infer<typeof subscriptionTimelineDeliverySchema>;
 const mealSwapResponseSchema = z.object({
   success: z.literal(true),
   data: z.object({
@@ -115,6 +126,17 @@ const mealSwapResponseSchema = z.object({
     replacement_meal_name: z.string(),
   }),
 });
+const subscriptionActionResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    action: z.enum(["pause", "resume", "cancel"]),
+    changed_days: z.number().int().nonnegative(),
+    changed_meals: z.number().int().nonnegative(),
+    held_days: z.number().int().nonnegative(),
+    held_meals: z.number().int().nonnegative(),
+    effective_date: calendarDate.nullable(),
+  }),
+});
 export const customerSubscriptionSchema = z.object({
   id,
   plan_id: id,
@@ -123,8 +145,12 @@ export const customerSubscriptionSchema = z.object({
   meals_per_day: z.number().int().positive(),
   start_date: calendarDate,
   end_date: calendarDate,
-  status: z.string(),
+  status: z.enum(["PENDING", "ACTIVE", "PAUSED", "CANCELLED", "COMPLETED"]),
   phase: subscriptionPhaseSchema,
+  paused_from: calendarDate.nullable().optional(),
+  resume_date: calendarDate.nullable().optional(),
+  cancelled_at: nullableText.optional(),
+  cancel_reason: nullableText.optional(),
   payment_method: z.string(),
   payment_status: nullableText,
   total_amount: amount,
@@ -135,6 +161,7 @@ export const customerSubscriptionSchema = z.object({
   gifts: z.array(subscriptionGiftSchema),
   delivery_time_slot: nullableText.optional(),
   meals: z.array(scheduledMealSchema).optional(),
+  deliveries: z.array(subscriptionTimelineDeliverySchema).optional(),
 });
 export type CustomerSubscription = z.infer<typeof customerSubscriptionSchema>;
 
@@ -334,6 +361,18 @@ export const subscriptionApi = {
       mealSwapResponseSchema,
       { method: "POST", body: JSON.stringify(input) },
     ),
+  pause: (subscriptionId: string, input: { resume_date?: string | null } = {}) =>
+    requestApi(`/subscriptions/${encodeURIComponent(subscriptionId)}/pause`, subscriptionActionResponseSchema, {
+      method: "POST", body: JSON.stringify(input),
+    }),
+  resume: (subscriptionId: string, input: { resume_date?: string | null } = {}) =>
+    requestApi(`/subscriptions/${encodeURIComponent(subscriptionId)}/resume`, subscriptionActionResponseSchema, {
+      method: "POST", body: JSON.stringify(input),
+    }),
+  cancel: (subscriptionId: string, cancel_reason: string) =>
+    requestApi(`/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, subscriptionActionResponseSchema, {
+      method: "POST", body: JSON.stringify({ cancel_reason }),
+    }),
   checkout: (payload: {
     plan_id: string;
     address_id: string;

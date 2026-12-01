@@ -4,6 +4,7 @@ const { MIN_LEAD_DAYS, MAX_LEAD_DAYS } = require('./subscription.validation');
 // Start/end dates are kitchen calendar days, so "today" follows the kitchen's
 // timezone rather than the database server's timezone.
 const TODAY = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+const KITCHEN_TODAY_NOW = "(clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
 const OPEN_STATUSES = ['PENDING', 'ACTIVE'];
 const STATUS_TRANSITIONS = { PENDING: ['ACTIVE', 'CANCELLED'], ACTIVE: ['CANCELLED'] };
 
@@ -48,6 +49,8 @@ const issuedGifts = giftsJson('g.subscription_id = s.id', { withStatus: true });
 const planColumns = 'p.id, p.name, p.description, p.duration_days, p.meals_per_day, p.price, p.is_active';
 const phase = `CASE
     WHEN s.status = 'CANCELLED' THEN 'CANCELLED'
+    WHEN s.status = 'PAUSED' THEN 'PAUSED'
+    WHEN s.status = 'COMPLETED' THEN 'ENDED'
     WHEN s.status = 'PENDING' THEN 'PENDING'
     WHEN s.end_date < ${TODAY} THEN 'ENDED'
     WHEN s.start_date > ${TODAY} THEN 'UPCOMING'
@@ -55,7 +58,11 @@ const phase = `CASE
 END`;
 const subscriptionColumns = `s.id, p.id AS plan_id, p.name AS plan_name, p.duration_days, p.meals_per_day,
     to_char(s.start_date, 'YYYY-MM-DD') AS start_date, to_char(s.end_date, 'YYYY-MM-DD') AS end_date,
-    s.status, ${phase} AS phase, s.payment_method, s.payment_status, s.total_amount, s.created_at,
+    s.status,
+    to_char(s.paused_from, 'YYYY-MM-DD') AS paused_from,
+    to_char(s.resume_date, 'YYYY-MM-DD') AS resume_date,
+    s.cancelled_at, s.cancel_reason,
+    ${phase} AS phase, s.payment_method, s.payment_status, s.total_amount, s.created_at,
     a.recipient_name, a.phone AS address_phone, a.address_detail,
     (SELECT sd.delivery_time_slot FROM subscription_deliveries sd
      WHERE sd.subscription_id = s.id ORDER BY sd.delivery_date LIMIT 1) AS delivery_time_slot,
@@ -94,6 +101,18 @@ const subscriptionFrom = `user_subscriptions s
     LEFT JOIN user_addresses a ON a.id = s.address_id`;
 const adminSubscriptionColumns = `${subscriptionColumns}, s.user_id, u.full_name AS customer_name,
     u.email AS customer_email, u.phone AS customer_phone`;
+const customerSubscriptionColumns = `${subscriptionColumns}, COALESCE((
+    SELECT json_agg(json_build_object(
+        'id', sd.id::text,
+        'delivery_date', to_char(sd.delivery_date, 'YYYY-MM-DD'),
+        'status', sd.status,
+        'cutoff_at', sd.cutoff_at,
+        'meal_count', (SELECT COUNT(*)::int FROM subscription_delivery_meals sdm WHERE sdm.delivery_id = sd.id)
+    ) ORDER BY (sd.delivery_date >= ${TODAY}) DESC, sd.delivery_date, sd.id)
+    FROM subscription_deliveries sd
+    WHERE sd.subscription_id = s.id
+      AND (sd.delivery_date >= ${TODAY} OR sd.status IN ('LOCKED', 'DELIVERED'))
+), '[]'::json) AS deliveries`;
 
 async function checkoutWindow(db = pool) {
     const { rows } = await db.query(
@@ -129,7 +148,7 @@ async function findSubscription(id, db = pool, columns = subscriptionColumns) {
 }
 
 async function listCustomerSubscriptions(userId) {
-    const { rows } = await pool.query(`SELECT ${subscriptionColumns} FROM ${subscriptionFrom}
+    const { rows } = await pool.query(`SELECT ${customerSubscriptionColumns} FROM ${subscriptionFrom}
         WHERE s.user_id = $1 ORDER BY s.start_date DESC, s.id DESC LIMIT 100`, [userId]);
     return rows;
 }
@@ -145,7 +164,9 @@ async function listCustomerDeliveries(userId, subscriptionId) {
 
     const { rows } = await pool.query(
         `SELECT sd.id::text AS id, to_char(sd.delivery_date, 'YYYY-MM-DD') AS delivery_date,
-                sd.delivery_time_slot, sd.status,
+                sd.delivery_time_slot, sd.status, sd.cutoff_at,
+                (SELECT COUNT(*)::int FROM subscription_delivery_meals sdm_count
+                 WHERE sdm_count.delivery_id = sd.id) AS meal_count,
                 COALESCE((
                     SELECT json_agg(json_build_object(
                         'slot_number', sdm.slot_number,
@@ -171,28 +192,186 @@ async function listCustomerDeliveries(userId, subscriptionId) {
                 ), '[]'::json) AS meals
          FROM subscription_deliveries sd
          JOIN user_subscriptions s ON s.id = sd.subscription_id
-         WHERE s.id = $1 AND s.user_id = $2 AND s.status = ANY($3::text[])
-           AND sd.delivery_date >= ${TODAY} AND sd.status = 'SCHEDULED'
-         ORDER BY sd.delivery_date, sd.id
-         LIMIT 30`,
-        [subscriptionId, userId, OPEN_STATUSES]
+         WHERE s.id = $1 AND s.user_id = $2
+           AND (sd.delivery_date >= ${TODAY} OR sd.status IN ('LOCKED', 'DELIVERED'))
+         ORDER BY (sd.delivery_date >= ${TODAY}) DESC, sd.delivery_date, sd.id
+         LIMIT 100`,
+        [subscriptionId, userId]
     );
     return rows;
+}
+
+const CHANGEABLE_DELIVERY = `(status IN ('SCHEDULED', 'PAUSED') AND delivery_date >= ${KITCHEN_TODAY_NOW}
+    AND (cutoff_at IS NULL OR cutoff_at > clock_timestamp()))`;
+
+function shiftCalendarDate(value, days) {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+}
+
+async function customerSubscriptionAction(userId, subscriptionId, action, input = {}) {
+    if (!['pause', 'resume', 'cancel'].includes(action)) {
+        throw httpError(400, 'INVALID_SUBSCRIPTION_ACTION', 'Unsupported subscription action');
+    }
+    return transaction(async client => {
+        const subscription = (await client.query(
+            `SELECT id, status, start_date, resume_date FROM user_subscriptions
+             WHERE id = $1 AND user_id = $2 FOR UPDATE`, [subscriptionId, userId]
+        )).rows[0];
+        if (!subscription) throw httpError(404, 'SUBSCRIPTION_NOT_FOUND', 'Subscription not found');
+
+        const { rows: [calendar] } = await client.query(`SELECT ${KITCHEN_TODAY_NOW}::text AS today`);
+        if (input.resume_date && input.resume_date < calendar.today) {
+            throw httpError(400, 'INVALID_RESUME_DATE', 'resume_date must be today or a future kitchen date');
+        }
+        const deliveries = (await client.query(
+            `SELECT sd.id, sd.delivery_date::text AS delivery_date, sd.status, sd.cutoff_at,
+                    (sd.delivery_date >= ${KITCHEN_TODAY_NOW}) AS date_open,
+                    (sd.cutoff_at IS NULL OR sd.cutoff_at > clock_timestamp()) AS cutoff_open,
+                    (SELECT COUNT(*)::int FROM subscription_delivery_meals sdm
+                     WHERE sdm.delivery_id = sd.id) AS meal_count
+             FROM subscription_deliveries sd
+             WHERE sd.subscription_id = $1
+             ORDER BY sd.delivery_date, sd.id FOR UPDATE`, [subscriptionId]
+        )).rows;
+        const eligible = deliveries.filter(row =>
+            row.date_open && row.cutoff_open && ['SCHEDULED', 'PAUSED'].includes(row.status)
+        );
+        const held = deliveries.filter(row => ['LOCKED', 'DELIVERED'].includes(row.status));
+        const summary = {
+            changed_days: 0,
+            changed_meals: 0,
+            held_days: held.length,
+            held_meals: held.reduce((total, row) => total + Number(row.meal_count), 0),
+            effective_date: null
+        };
+
+        if (action === 'pause') {
+            if (!['ACTIVE', 'PENDING'].includes(subscription.status)) {
+                throw httpError(409, 'SUBSCRIPTION_STATE_CONFLICT', 'Only an active subscription can be paused');
+            }
+            const toPause = eligible.filter(row => row.status === 'SCHEDULED');
+            if (!toPause.length) throw httpError(409, 'KITCHEN_CUTOFF_CONFLICT', 'No upcoming deliveries remain before the kitchen cutoff');
+            const ids = toPause.map(row => row.id);
+            const { rows: pausedRows } = await client.query(
+                `UPDATE subscription_deliveries SET status = 'PAUSED'
+                 WHERE id = ANY($1::bigint[]) AND ${CHANGEABLE_DELIVERY} RETURNING id`, [ids]
+            );
+            const pausedIds = new Set(pausedRows.map(row => String(row.id)));
+            const actuallyPaused = toPause.filter(row => pausedIds.has(String(row.id)));
+            if (!actuallyPaused.length) throw httpError(409, 'KITCHEN_CUTOFF_CONFLICT', 'Kitchen cutoff passed before the pause could be applied');
+            const resumeDate = input.resume_date;
+            await client.query(
+                `UPDATE user_subscriptions SET status = 'PAUSED', paused_from = ${TODAY},
+                    resume_date = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+                [subscriptionId, resumeDate]
+            );
+            summary.changed_days = actuallyPaused.length;
+            summary.changed_meals = actuallyPaused.reduce((total, row) => total + Number(row.meal_count), 0);
+            summary.effective_date = actuallyPaused[0].delivery_date;
+        } else if (action === 'resume') {
+            if (subscription.status !== 'PAUSED') throw httpError(409, 'SUBSCRIPTION_STATE_CONFLICT', 'This subscription is not paused');
+            const toResume = eligible.filter(row => row.status === 'PAUSED');
+            if (!toResume.length) throw httpError(409, 'KITCHEN_CUTOFF_CONFLICT', 'No paused deliveries can be resumed before the kitchen cutoff');
+
+            const resumableIds = new Set(toResume.map(row => String(row.id)));
+            const occupied = new Set(deliveries
+                .filter(row => !resumableIds.has(String(row.id)))
+                .map(row => row.delivery_date));
+            const requestedStart = input.resume_date || subscription.resume_date || calendar.today;
+            let candidate = requestedStart < calendar.today ? calendar.today : requestedStart;
+            for (const row of toResume) {
+                let keepsCutoffOpen = !row.cutoff_at || (await client.query(
+                    `SELECT (cutoff_at + (($2::date - delivery_date) * INTERVAL '1 day')) > clock_timestamp() AS is_open
+                     FROM subscription_deliveries WHERE id = $1`,
+                    [row.id, candidate]
+                )).rows[0].is_open;
+                while (occupied.has(candidate) || !keepsCutoffOpen) {
+                    candidate = shiftCalendarDate(candidate, 1);
+                    if (row.cutoff_at) {
+                        keepsCutoffOpen = (await client.query(
+                            `SELECT (cutoff_at + (($2::date - delivery_date) * INTERVAL '1 day')) > clock_timestamp() AS is_open
+                             FROM subscription_deliveries WHERE id = $1`,
+                            [row.id, candidate]
+                        )).rows[0].is_open;
+                    }
+                }
+                row.new_date = candidate;
+                occupied.add(candidate);
+                candidate = shiftCalendarDate(candidate, 1);
+            }
+            const maxDate = deliveries.reduce((max, row) => row.delivery_date > max ? row.delivery_date : max, toResume[0].delivery_date);
+            for (let index = 0; index < toResume.length; index += 1) {
+                const row = toResume[index];
+                await client.query(
+                    `UPDATE subscription_deliveries SET delivery_date = $2::date
+                     WHERE id = $1`, [row.id, shiftCalendarDate(maxDate, index + 2)]
+                );
+            }
+            for (const row of toResume) {
+                const delta = Math.round((new Date(`${row.new_date}T00:00:00Z`) - new Date(`${row.delivery_date}T00:00:00Z`)) / 86400000);
+                await client.query(
+                    `UPDATE subscription_deliveries SET delivery_date = $2::date,
+                        cutoff_at = CASE WHEN cutoff_at IS NULL THEN NULL ELSE cutoff_at + ($3::int * INTERVAL '1 day') END,
+                        status = 'SCHEDULED'
+                     WHERE id = $1`, [row.id, row.new_date, delta]
+                );
+            }
+            await client.query(
+                `UPDATE user_subscriptions SET status = 'ACTIVE', paused_from = NULL,
+                    resume_date = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [subscriptionId]
+            );
+            summary.changed_days = toResume.length;
+            summary.changed_meals = toResume.reduce((total, row) => total + Number(row.meal_count), 0);
+            summary.effective_date = toResume[0].new_date;
+        } else {
+            if (!['ACTIVE', 'PAUSED', 'PENDING'].includes(subscription.status)) {
+                throw httpError(409, 'SUBSCRIPTION_STATE_CONFLICT', 'This subscription cannot be cancelled');
+            }
+            const toCancel = eligible;
+            if (!toCancel.length) throw httpError(409, 'KITCHEN_CUTOFF_CONFLICT', 'No upcoming deliveries remain before the kitchen cutoff');
+            const ids = toCancel.map(row => row.id);
+            const { rows: cancelledRows } = await client.query(
+                `UPDATE subscription_deliveries SET status = 'CANCELLED'
+                 WHERE id = ANY($1::bigint[]) AND ${CHANGEABLE_DELIVERY} RETURNING id`, [ids]
+            );
+            const cancelledIds = new Set(cancelledRows.map(row => String(row.id)));
+            const actuallyCancelled = toCancel.filter(row => cancelledIds.has(String(row.id)));
+            if (!actuallyCancelled.length) throw httpError(409, 'KITCHEN_CUTOFF_CONFLICT', 'Kitchen cutoff passed before cancellation could be applied');
+            await client.query(
+                `UPDATE user_subscriptions SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP,
+                    cancel_reason = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+                [subscriptionId, input.cancel_reason]
+            );
+            summary.changed_days = actuallyCancelled.length;
+            summary.changed_meals = actuallyCancelled.reduce((total, row) => total + Number(row.meal_count), 0);
+            summary.effective_date = actuallyCancelled[0].delivery_date;
+        }
+
+        return { action, ...summary };
+    });
 }
 
 async function requestMealSwap(userId, subscriptionId, deliveryId, {
     slot_number, replacement_meal_id, reason
 }) {
     return transaction(async client => {
+        const subscription = (await client.query(
+            `SELECT id FROM user_subscriptions
+             WHERE id = $1 AND user_id = $2 AND status = ANY($3::text[])
+             FOR UPDATE`, [subscriptionId, userId, OPEN_STATUSES]
+        )).rows[0];
+        if (!subscription) throw httpError(404, 'SUBSCRIPTION_NOT_FOUND', 'Subscription not found');
+
         const delivery = (await client.query(
-            `SELECT sd.id, sd.delivery_date, s.status AS subscription_status
+            `SELECT sd.id, sd.delivery_date
              FROM subscription_deliveries sd
-             JOIN user_subscriptions s ON s.id = sd.subscription_id
-             WHERE sd.id = $1 AND s.id = $2 AND s.user_id = $3
-               AND sd.delivery_date >= ${TODAY} AND sd.status = 'SCHEDULED'
-               AND s.status = ANY($4::text[])
-             FOR UPDATE OF sd, s`,
-            [deliveryId, subscriptionId, userId, OPEN_STATUSES]
+             WHERE sd.id = $1 AND sd.subscription_id = $2
+               AND sd.delivery_date >= ${KITCHEN_TODAY_NOW} AND sd.status = 'SCHEDULED'
+               AND (sd.cutoff_at IS NULL OR sd.cutoff_at > clock_timestamp())
+             FOR UPDATE`,
+            [deliveryId, subscriptionId]
         )).rows[0];
         if (!delivery) {
             throw httpError(404, 'DELIVERY_NOT_AVAILABLE', 'This delivery is not available for changes');
@@ -507,6 +686,7 @@ module.exports = {
     findPublicPlan,
     listCustomerSubscriptions,
     listCustomerDeliveries,
+    customerSubscriptionAction,
     requestMealSwap,
     checkout,
     listAdminPlans,

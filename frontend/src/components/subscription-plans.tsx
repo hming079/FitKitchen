@@ -25,6 +25,7 @@ import {
   validateStartDateInWindow,
   type CheckoutWindow,
   type CustomerSubscription,
+  type SubscriptionTimelineDelivery,
   type SubscriptionPlan,
 } from "@/lib/subscription-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -130,6 +131,8 @@ export function SubscriptionPhaseBadge({ phase }: { phase: CustomerSubscription[
       return <Badge variant="info">Sắp diễn ra</Badge>;
     case "PENDING":
       return <Badge variant="warning">Chờ xác nhận</Badge>;
+    case "PAUSED":
+      return <Badge variant="warning">Tạm dừng</Badge>;
     case "CANCELLED":
       return <Badge variant="destructive">Đã hủy</Badge>;
     case "ENDED":
@@ -1101,6 +1104,112 @@ export function SubscriptionPlans() {
   );
 }
 
+type LifecycleAction = "pause" | "resume" | "cancel";
+
+function deliveryCanChange(delivery: SubscriptionTimelineDelivery) {
+  const kitchenToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  return (delivery.status === "SCHEDULED" || delivery.status === "PAUSED") &&
+    delivery.delivery_date >= kitchenToday &&
+    (!delivery.cutoff_at || new Date(delivery.cutoff_at).getTime() > Date.now());
+}
+
+function deliveryStatusLabel(delivery: SubscriptionTimelineDelivery) {
+  if ((delivery.status === "SCHEDULED" || delivery.status === "PAUSED") && !deliveryCanChange(delivery)) return "Đã chốt bếp";
+  return ({ SCHEDULED: "Có thể thay đổi", PAUSED: "Đang tạm dừng", LOCKED: "Đã khóa bếp", DELIVERED: "Đã giao", CANCELLED: "Đã hủy" } as Record<string, string>)[delivery.status] ?? delivery.status;
+}
+
+function SubscriptionLifecycleControls({
+  subscription,
+  deliveries,
+}: {
+  subscription: CustomerSubscription;
+  deliveries: SubscriptionTimelineDelivery[];
+}) {
+  const queryClient = useQueryClient();
+  const [action, setAction] = useState<LifecycleAction | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelDetail, setCancelDetail] = useState("");
+  const [resumeDate, setResumeDate] = useState("");
+  const [success, setSuccess] = useState("");
+  const changeable = deliveries.filter(deliveryCanChange);
+  const lockedOrDelivered = deliveries.filter((delivery) => delivery.status === "LOCKED" || delivery.status === "DELIVERED");
+  const cancelReasonOptions = ["Thay đổi kế hoạch", "Không còn nhu cầu", "Vấn đề giao nhận", "Khác"];
+  const mutation = useMutation({
+    mutationFn: () => {
+      if (action === "pause") return subscriptionApi.pause(subscription.id, { resume_date: resumeDate || null });
+      if (action === "resume") return subscriptionApi.resume(subscription.id, { resume_date: resumeDate || null });
+      if (action === "cancel") return subscriptionApi.cancel(subscription.id, (cancelReason === "Khác" ? cancelDetail : cancelReason).trim());
+      throw new Error("Chọn thao tác cần thực hiện.");
+    },
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["customer", "subscriptions"] }),
+        queryClient.invalidateQueries({ queryKey: ["customer", "subscription-deliveries"] }),
+      ]);
+      setSuccess(`${result.data.changed_days} ngày giao (${result.data.changed_meals} bữa) đã được ${action === "pause" ? "tạm dừng" : action === "resume" ? "mở lại" : "hủy"}.${result.data.effective_date ? ` Hiệu lực từ ${formatCalendarDate(result.data.effective_date)}.` : ""}`);
+      setAction(null);
+      setCancelReason("");
+      setCancelDetail("");
+      setResumeDate("");
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ["customer", "subscriptions"] });
+        void queryClient.invalidateQueries({ queryKey: ["customer", "subscription-deliveries"] });
+      }
+    },
+  });
+  const title = action === "pause" ? "Tạm dừng gói" : action === "resume" ? "Tiếp tục gói" : "Hủy gói";
+  const canManage = subscription.status === "ACTIVE" || subscription.status === "PAUSED" || subscription.status === "PENDING";
+
+  return (
+    <div className="space-y-3 border-y border-border py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">Lịch giao sắp tới</h4>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            {subscription.status === "PAUSED" ? (
+              <Button variant="outline" className="min-h-11" disabled={!changeable.some((d) => d.status === "PAUSED")} onClick={() => { mutation.reset(); setSuccess(""); setAction("resume"); }}>Tiếp tục</Button>
+            ) : (
+              <Button variant="outline" className="min-h-11" disabled={!changeable.some((d) => d.status === "SCHEDULED")} onClick={() => { mutation.reset(); setSuccess(""); setAction("pause"); }}>Tạm dừng</Button>
+            )}
+            <Button variant="destructive" className="min-h-11" disabled={!changeable.length} onClick={() => { mutation.reset(); setSuccess(""); setCancelReason(""); setCancelDetail(""); setAction("cancel"); }}>Hủy gói</Button>
+          </div>
+        )}
+      </div>
+      {deliveries.length ? (
+        <ul className="divide-y divide-border" aria-label={`Lịch giao ${subscription.plan_name}`}>
+          {deliveries.map((delivery) => {
+            const status = deliveryStatusLabel(delivery);
+            const variant: "warning" | "success" | "destructive" | "secondary" | "info" = delivery.status === "LOCKED" || status === "Đã chốt bếp" ? "warning" : delivery.status === "DELIVERED" ? "success" : delivery.status === "CANCELLED" ? "destructive" : delivery.status === "PAUSED" ? "secondary" : "info";
+            return <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span className="tabular-nums">{formatCalendarDate(delivery.delivery_date)} · {delivery.meal_count} bữa</span>
+              <span className="flex items-center gap-2"><Badge variant={variant}>{status}</Badge>{delivery.cutoff_at && deliveryCanChange(delivery) && <span className="text-xs text-muted-foreground">Chốt {new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date(delivery.cutoff_at))}</span>}</span>
+            </li>;
+          })}
+        </ul>
+      ) : <p className="text-sm text-muted-foreground">Không còn lịch giao sắp tới.</p>}
+      {success && <p role="status" className="text-sm text-success">{success}</p>}
+      <Dialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !mutation.isPending) setAction(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg sm:max-w-lg">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-xl">{title}</DialogTitle>
+            <DialogDescription>{action === "cancel" ? "Chỉ các ngày giao chưa chốt bếp mới được hủy. Ngày đã giao hoặc đã khóa bếp vẫn giữ nguyên." : action === "pause" ? "Các ngày giao chưa chốt bếp sẽ tạm dừng; ngày đã khóa bếp hoặc đã giao không thay đổi." : "Các ngày tạm dừng còn trước mốc chốt bếp sẽ được xếp lại từ ngày giao hợp lệ sớm nhất."}</DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-2 gap-3 border-y border-border py-3 text-sm">
+            <div><dt className="text-muted-foreground">Ngày giao có thể thay đổi</dt><dd className="font-semibold tabular-nums">{changeable.length} ngày · {changeable.reduce((sum, item) => sum + item.meal_count, 0)} bữa</dd></div>
+            <div><dt className="text-muted-foreground">Đã giao / khóa bếp</dt><dd className="font-semibold tabular-nums">{lockedOrDelivered.length} ngày · {lockedOrDelivered.reduce((sum, item) => sum + item.meal_count, 0)} bữa</dd></div>
+          </dl>
+          {action === "cancel" && changeable[0] && <p className="text-sm">Ngày hiệu lực hủy dự kiến: <strong>{formatCalendarDate(changeable[0].delivery_date)}</strong>. Mốc chốt bếp được kiểm tra lại trên máy chủ khi xác nhận.</p>}
+          {action === "cancel" ? <div className="space-y-1.5"><Label htmlFor={`cancel-reason-${subscription.id}`}>Lý do hủy</Label><Select value={cancelReason} onValueChange={setCancelReason}><SelectTrigger id={`cancel-reason-${subscription.id}`} className="min-h-11"><SelectValue placeholder="Chọn lý do" /></SelectTrigger><SelectContent>{cancelReasonOptions.map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select>{cancelReason === "Khác" && <Textarea className="mt-2" aria-label="Nhập lý do hủy" maxLength={500} rows={2} placeholder="Nhập lý do hủy" value={cancelDetail} onChange={(event) => setCancelDetail(event.target.value)} />}</div> : action === "pause" ? <div className="space-y-1.5"><Label htmlFor={`resume-date-${subscription.id}`}>Dự kiến tiếp tục từ (không bắt buộc)</Label><Input id={`resume-date-${subscription.id}`} type="date" value={resumeDate} onChange={(event) => setResumeDate(event.target.value)} className="min-h-11" /></div> : null}
+          {mutation.isError && <p role="alert" className="text-sm text-destructive">{mutation.error instanceof ApiError && mutation.error.code === "KITCHEN_CUTOFF_CONFLICT" ? "Mốc chốt bếp vừa thay đổi; lịch đã được tải lại. Vui lòng kiểm tra các ngày còn thao tác." : mutation.error instanceof ApiError && mutation.error.code === "SUBSCRIPTION_STATE_CONFLICT" ? "Trạng thái gói vừa thay đổi. Lịch gói đã được tải lại." : mutation.error instanceof Error ? mutation.error.message : "Không thể cập nhật gói. Vui lòng thử lại."}</p>}
+          <DialogFooter className="gap-2 sm:space-x-0"><Button variant="outline" className="min-h-11" disabled={mutation.isPending} onClick={() => setAction(null)}>Quay lại</Button><Button variant={action === "cancel" ? "destructive" : "default"} className="min-h-11" disabled={mutation.isPending || changeable.length === 0 || (action === "cancel" && !(cancelReason === "Khác" ? cancelDetail : cancelReason).trim())} onClick={() => mutation.mutate()}>{mutation.isPending ? "Đang cập nhật…" : `Xác nhận ${title.toLocaleLowerCase("vi")}`}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 export function CustomerSubscriptionsPanel() {
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -1127,7 +1236,7 @@ export function CustomerSubscriptionsPanel() {
     enabled: Boolean(swapSubscriptionId),
     retry: false,
   });
-  const deliveries = deliveriesQuery.data?.data ?? [];
+  const deliveries = deliveriesQuery.data?.data.filter(deliveryCanChange) ?? [];
   const selectedDelivery = deliveries.find((delivery) => delivery.id === selectedDeliveryId);
   const selectedSlot = selectedDelivery?.meals.find(
     (meal) => String(meal.slot_number) === selectedSlotNumber,
@@ -1295,7 +1404,12 @@ export function CustomerSubscriptionsPanel() {
                   </ul>
                 )}
 
-                {sub.phase !== "CANCELLED" && sub.phase !== "ENDED" && (
+                <SubscriptionLifecycleControls
+                  subscription={sub}
+                  deliveries={sub.deliveries ?? []}
+                />
+
+                {sub.phase !== "CANCELLED" && sub.phase !== "ENDED" && sub.status !== "PAUSED" && (
                   <Button
                     type="button"
                     variant="outline"

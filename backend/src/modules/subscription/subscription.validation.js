@@ -172,6 +172,18 @@ function validateMealSwap(body) {
     };
 }
 
+function validatePause(body) {
+    requireObject(body);
+    onlyKeys(body, ['resume_date']);
+    return { resume_date: body.resume_date == null ? null : calendarDate(body.resume_date, 'resume_date') };
+}
+
+function validateCancel(body) {
+    requireObject(body);
+    onlyKeys(body, ['cancel_reason']);
+    return { cancel_reason: text(body.cancel_reason, 'cancel_reason', 500, { required: true }) };
+}
+
 function pageNumber(value, fallback, max) {
     if (value === undefined) return fallback;
     if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || Number(value) > max) throw invalid('Invalid pagination');
@@ -220,6 +232,8 @@ module.exports = {
     validatePlan,
     validateCheckout,
     validateMealSwap,
+    validatePause,
+    validateCancel,
     parseAdminListQuery,
     validateSubscriptionUpdate
 };

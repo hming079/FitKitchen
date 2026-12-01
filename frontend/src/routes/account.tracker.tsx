@@ -11,8 +11,10 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { nutritionApi } from "@/lib/nutrition-api";
 
 export const Route = createFileRoute("/account/tracker")({
   head: () => ({
@@ -78,6 +80,26 @@ const macros = [
   },
 ];
 
+function dailyGuidance(currentMacros: typeof macros, trackerGoal: "CUT" | "BULK" | "MAINTAIN") {
+  const remaining = currentMacros.map((macro) => ({ ...macro, delta: macro.target - macro.consumed }));
+  const calories = remaining.find((macro) => macro.label === "Calories")!.delta;
+  const protein = remaining.find((macro) => macro.label === "Protein")!.delta;
+  const focus = protein > 0 ? `${protein} g đạm` : `${Math.abs(protein)} g đạm vượt mục tiêu`;
+  if (calories > 0) {
+    const advice = trackerGoal === "CUT"
+      ? "Nếu còn đói, chọn một bữa nhẹ giàu đạm và rau; không cần bỏ bữa để bù."
+      : trackerGoal === "BULK"
+        ? "Có thể thêm một bữa phụ đủ năng lượng, ưu tiên đạm và tinh bột dễ ăn."
+        : "Nếu thấy đói, chọn bữa cân bằng; không cần cố ăn bù sát giờ ngủ.";
+    return { heading: `Còn khoảng ${calories} kcal hôm nay`, focus, advice };
+  }
+  return {
+    heading: `Đã vượt mục tiêu khoảng ${Math.abs(calories)} kcal`,
+    focus,
+    advice: "Tiếp tục ăn uống bình thường theo tín hiệu đói no; đừng nhịn ăn hoặc tập bù cực đoan. Ngày mai quay lại nhịp ăn quen thuộc.",
+  };
+}
+
 type AnalyticsMacro = "calories" | "protein" | "carbs" | "fat";
 type AnalyticsPeriod = "week" | "month";
 
@@ -125,6 +147,7 @@ function FuelTracker() {
   const [analyticsUnlocked, setAnalyticsUnlocked] = useState(false);
   const [activeMacro, setActiveMacro] = useState<AnalyticsMacro>("calories");
   const [period, setPeriod] = useState<AnalyticsPeriod>("week");
+  const nutrition = useQuery({ queryKey: ["customer", "nutrition-profile"], queryFn: ({ signal }) => nutritionApi.getProfile(signal), retry: false });
 
   useEffect(() => {
     setAnalyticsUnlocked(window.localStorage.getItem("fitfuel-premium-preview") === "active");
@@ -140,6 +163,17 @@ function FuelTracker() {
     };
   const values = useMemo(() => analyticsData[period][activeMacro], [activeMacro, period]);
   const maxValue = Math.max(selectedMetric.target * 1.12, ...values);
+  const trackerGoal = nutrition.data?.data?.goal_type ?? "CUT";
+  const liveMacros = nutrition.data?.data ? macros.map((macro) => {
+    const key = macro.label === "Calories" ? "calories" : macro.label.toLowerCase();
+    const live = nutrition.data.data!;
+    const target = key === "calories" ? live.targets.target_calories : live.targets.macros[`${key}_g` as "protein_g" | "carbs_g" | "fat_g"];
+    const consumed = live.intake
+      ? live.intake[key === "calories" ? "calories" : `${key}_g` as "protein_g" | "carbs_g" | "fat_g"]
+      : macro.consumed;
+    return { ...macro, target, consumed, percent: target ? Math.round(consumed / target * 100) : 0 };
+  }) : macros;
+  const guidance = dailyGuidance(liveMacros, trackerGoal);
 
   return (
     <>
@@ -189,7 +223,7 @@ function FuelTracker() {
               </div>
             </div>
             <div className="grid border-y border-border sm:grid-cols-2 xl:grid-cols-4">
-              {macros.map(
+              {liveMacros.map(
                 ({ label, unit, consumed, target, percent, color, marker, Icon }, index) => (
                   <article
                     key={label}
@@ -225,12 +259,28 @@ function FuelTracker() {
                     <div className="mt-3 flex items-center justify-between text-xs">
                       <span className="font-semibold">{percent}% of target</span>
                       <span className="text-muted-foreground">
-                        {(target - consumed).toLocaleString()} {unit} to go
+                      {Math.max(target - consumed, 0).toLocaleString()} {unit} to go
                       </span>
                     </div>
                   </article>
                 ),
               )}
+            </div>
+          </section>
+          <section aria-labelledby="daily-guidance-heading" className="mt-6 border border-border bg-secondary/30 p-4 sm:p-5">
+            <div className="flex items-start gap-3">
+              <Sparkles className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+              <div className="min-w-0">
+                <h3 id="daily-guidance-heading" className="font-display text-lg font-bold">Gợi ý cho hôm nay</h3>
+                <p className="mt-1 font-semibold">{guidance.heading}</p>
+                <p className="mt-1 text-sm text-muted-foreground">Ưu tiên: {guidance.focus}. {guidance.advice}</p>
+                <Button asChild variant="outline" className="mt-4 min-h-11">
+                  <Link to="/menu" search={{ goal: trackerGoal, max_calories: Math.max(0, liveMacros[0]!.target - liveMacros[0]!.consumed), min_protein: Math.max(0, liveMacros[1]!.target - liveMacros[1]!.consumed), sort: "protein_desc" }}>
+                    Tìm món phù hợp với đạm còn thiếu <ArrowUpRight aria-hidden />
+                  </Link>
+                </Button>
+                <p className="mt-2 text-xs text-muted-foreground">{nutrition.data?.data?.intake ? `Dựa trên hồ sơ ${trackerGoal} và các đơn đã giao hoàn tất hôm nay.` : "Lượng nạp đang dùng dữ liệu mẫu vì hôm nay chưa có đơn hoàn tất để đối chiếu."} Phần còn thiếu là ước tính, không phải chỉ định y tế.</p>
+              </div>
             </div>
           </section>
         </TabsContent>

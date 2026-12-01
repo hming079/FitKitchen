@@ -39,7 +39,8 @@ test('Subscription plans, gifts, checkout date rules and Admin management agains
         'migrations/003_auth_sessions.sql',
         'migrations/004_subscriptions.sql',
         'migrations/008_subscription_delivery_meals.sql',
-        'migrations/009_subscription_meal_swaps.sql'
+        'migrations/009_subscription_meal_swaps.sql',
+        'migrations/010_subscription_lifecycle.sql'
     ]) {
         await pool.query(await sql(file));
     }
@@ -56,6 +57,11 @@ test('Subscription plans, gifts, checkout date rules and Admin management agains
     });
     await t.test('migration 009 is repeatable', async () => {
         const migration = await sql('migrations/009_subscription_meal_swaps.sql');
+        await pool.query(migration);
+        await pool.query(migration);
+    });
+    await t.test('migration 010 is repeatable', async () => {
+        const migration = await sql('migrations/010_subscription_lifecycle.sql');
         await pool.query(migration);
         await pool.query(migration);
     });
@@ -232,6 +238,27 @@ test('Subscription plans, gifts, checkout date rules and Admin management agains
         assert.equal(ok.body.data.gifts[0].gift_name, 'Tặng 2 chai Nước ép cần tây');
         assert.equal(ok.body.data.delivery_time_slot, '11:00 - 12:00');
         assert.deepEqual(ok.body.data.meals.map(meal => meal.meal_id), ['1', '2']);
+        const customerSubscriptions = await request('/subscriptions/me', { token: customerToken });
+        assert.equal(customerSubscriptions.status, 200);
+        assert.equal(customerSubscriptions.body.data[0].id, subscriptionId);
+        assert.equal(customerSubscriptions.body.data[0].deliveries.length, 7);
+        assert.equal(customerSubscriptions.body.data[0].deliveries[0].cutoff_at, null);
+        await pool.query(
+            `UPDATE user_subscriptions
+             SET status = 'PAUSED', paused_from = $2::date, resume_date = $2::date + 1
+             WHERE id = $1`,
+            [subscriptionId, window.earliest_start_date]
+        );
+        const pausedSubscription = await request('/subscriptions/me', { token: customerToken });
+        assert.equal(pausedSubscription.status, 200);
+        assert.match(pausedSubscription.body.data[0].paused_from, /^\d{4}-\d{2}-\d{2}$/);
+        assert.match(pausedSubscription.body.data[0].resume_date, /^\d{4}-\d{2}-\d{2}$/);
+        await pool.query(
+            `UPDATE user_subscriptions
+             SET status = 'PENDING', paused_from = NULL, resume_date = NULL
+             WHERE id = $1`,
+            [subscriptionId]
+        );
         const { rows: deliveryCount } = await pool.query(
             'SELECT COUNT(*)::int AS count FROM subscription_deliveries WHERE subscription_id = $1',
             [subscriptionId]

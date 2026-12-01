@@ -40,7 +40,26 @@ async function getProfile(userId) {
      FROM meals WHERE is_available = TRUE AND (meal_type IS NULL OR meal_type <> 'TOPPING') ORDER BY id LIMIT 200`);
   const numericMeals = meals.map((meal) => Object.fromEntries(Object.entries(meal).map(([key, value]) =>
     [key, ["price", "calories", "protein_g", "carbs_g", "fat_g"].includes(key) ? Number(value) : value])));
-  return { profile, targets, recommendations: recommend(numericMeals, targets) };
+  // Intake is based only on completed orders delivered today (kitchen timezone).
+  // This is an order-based estimate, not a manual food diary.
+  const { rows: intakeRows } = await pool.query(
+    `SELECT COALESCE(SUM(oi.calories_snapshot * oi.quantity), 0) AS calories,
+            COALESCE(SUM(oi.protein_snapshot * oi.quantity), 0) AS protein_g,
+            COALESCE(SUM(oi.carbs_snapshot * oi.quantity), 0) AS carbs_g,
+            COALESCE(SUM(oi.fat_snapshot * oi.quantity), 0) AS fat_g,
+            COUNT(DISTINCT o.id)::int AS completed_orders
+       FROM customer_orders o JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.user_id = $1 AND o.status = 'COMPLETED'
+        AND o.delivery_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`, [userId]);
+  const intake = intakeRows[0];
+  const hasIntake = intake.completed_orders > 0;
+  return {
+    profile,
+    goal_type: ({ FAT_LOSS: 'CUT', MUSCLE_GAIN: 'BULK', MAINTENANCE: 'MAINTAIN' })[profile.goal],
+    targets,
+    intake: hasIntake ? Object.fromEntries(['calories', 'protein_g', 'carbs_g', 'fat_g'].map(key => [key, Number(intake[key])])) : null,
+    recommendations: recommend(numericMeals, targets)
+  };
 }
 
 async function saveProfile(userId, data) {
