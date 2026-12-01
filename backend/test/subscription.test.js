@@ -5,12 +5,14 @@ const {
     validatePlan,
     parseAdminListQuery,
     validateSubscriptionUpdate,
+    validateMealSwap,
     calendarDate
 } = require('../src/modules/subscription/subscription.validation');
 
 test('checkout accepts only known fields, real calendar dates and supported payment methods', () => {
     assert.deepEqual(validateCheckout({ plan_id: '1', address_id: 2, start_date: '2026-11-23' }), {
-        plan_id: '1', address_id: '2', start_date: '2026-11-23', payment_method: 'COD'
+        plan_id: '1', address_id: '2', start_date: '2026-11-23', payment_method: 'COD',
+        meal_ids: [], delivery_time_slot: null
     });
     for (const body of [
         null,
@@ -21,18 +23,61 @@ test('checkout accepts only known fields, real calendar dates and supported paym
         { plan_id: '1', address_id: '2', start_date: '2026-02-30' },
         { plan_id: '1', address_id: '2', start_date: '23/11/2026' },
         { plan_id: '1', address_id: '2', start_date: '2026-11-23', payment_method: 'ONLINE' },
+        { plan_id: '1', address_id: '2', start_date: '2026-11-23', meal_ids: ['0'] },
+        { plan_id: '1', address_id: '2', start_date: '2026-11-23', delivery_time_slot: '09:00 - 10:00' },
         // The server computes end dates and prices; clients cannot supply them.
         { plan_id: '1', address_id: '2', start_date: '2026-11-23', end_date: '2026-11-29' },
         { plan_id: '1', address_id: '2', start_date: '2026-11-23', total_amount: 1 }
     ]) {
         assert.throws(() => validateCheckout(body), error => error.status === 400);
     }
+    assert.deepEqual(
+        validateCheckout({
+            plan_id: '1',
+            address_id: '2',
+            start_date: '2026-11-23',
+            meal_ids: ['3', 4],
+            delivery_time_slot: '11:00 - 12:00'
+        }),
+        {
+            plan_id: '1',
+            address_id: '2',
+            start_date: '2026-11-23',
+            payment_method: 'COD',
+            meal_ids: ['3', '4'],
+            delivery_time_slot: '11:00 - 12:00'
+        }
+    );
 });
 
 test('calendar dates reject impossible days, including leap-year edge cases', () => {
     assert.equal(calendarDate('2028-02-29', 'start_date'), '2028-02-29');
     assert.throws(() => calendarDate('2026-02-29', 'start_date'));
     assert.throws(() => calendarDate('2026-13-01', 'start_date'));
+});
+
+test('meal swap requests require a valid slot and replacement and bound optional reasons', () => {
+    assert.deepEqual(validateMealSwap({
+        slot_number: 2,
+        replacement_meal_id: '12',
+        reason: '  Không ăn được cá  '
+    }), {
+        slot_number: 2,
+        replacement_meal_id: '12',
+        reason: 'Không ăn được cá'
+    });
+    for (const body of [
+        null,
+        [],
+        { slot_number: 0, replacement_meal_id: '12' },
+        { slot_number: 7, replacement_meal_id: '12' },
+        { slot_number: 1.5, replacement_meal_id: '12' },
+        { slot_number: 1, replacement_meal_id: '0' },
+        { slot_number: 1, replacement_meal_id: '12', extra: true },
+        { slot_number: 1, replacement_meal_id: '12', reason: 'x'.repeat(501) }
+    ]) {
+        assert.throws(() => validateMealSwap(body), error => error.status === 400);
+    }
 });
 
 test('plan payload requires core fields, bounds numbers and normalizes gifts', () => {

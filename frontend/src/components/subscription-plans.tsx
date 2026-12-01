@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { ACCESS_TOKEN_KEY, api, ApiError, sessionSchema } from "@/lib/admin-api";
 import { vnd } from "@/components/admin/catalog/catalog-data";
+import type { Meal } from "@/lib/catalog-api";
+import { menuApi } from "@/lib/menu-api";
 import {
   computeEndDate,
   formatCalendarDate,
@@ -23,6 +25,7 @@ import {
   validateStartDateInWindow,
   type CheckoutWindow,
   type CustomerSubscription,
+  type SubscriptionTimelineDelivery,
   type SubscriptionPlan,
 } from "@/lib/subscription-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -50,82 +53,90 @@ import { Textarea } from "@/components/ui/textarea";
 const perks = [
   {
     Icon: Clock3,
-    title: "Fixed delivery windows",
-    note: "Daily meals prepared for your lunch and dinner schedule",
+    title: "Chọn giờ nhận món",
+    note: "Chọn một trong các khung giờ giao được hỗ trợ.",
   },
   {
     Icon: RefreshCw,
-    title: "Flexible meal swapping",
-    note: "Request meal swaps on upcoming scheduled deliveries",
+    title: "Đổi món trong gói",
+    note: "Chọn món khác trong thực đơn cho từng suất ăn.",
   },
   {
     Icon: Gift,
-    title: "Included plan gifts",
-    note: "Bonus protein bars or supplements bundled with your plan",
+    title: "Quà tặng đi kèm",
+    note: "Quà tặng hiển thị theo thông tin gói từ hệ thống.",
   },
   {
     Icon: Sparkles,
-    title: "Nutrition analytics",
-    note: "Track daily calories and macros across your routine",
+    title: "Theo dõi dinh dưỡng",
+    note: "Xem macro trung bình của các món đã chọn.",
   },
 ];
+const deliverySlots = ["11:00 - 12:00", "12:00 - 13:00", "17:00 - 18:00", "18:00 - 19:00"] as const;
+type DeliveryTimeSlot = (typeof deliverySlots)[number];
+const planNumber = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-// Clearly labeled fallback preview plans shown only when the backend API is unreachable.
-const previewPlans: SubscriptionPlan[] = [
-  {
-    id: "1",
-    name: "Gói Eat Clean 7 ngày",
-    description: "14 bữa ăn Eat Clean, giao trưa và tối mỗi ngày",
-    duration_days: 7,
-    meals_per_day: 2,
-    price: 850000,
-    is_active: true,
-    gifts: [
-      {
-        id: "1",
-        product_id: "3",
-        product_name: "Thanh protein hạt điều",
-        gift_name: "Tặng 2 thanh protein hạt điều",
-        description: "Quà tặng khi đăng ký gói Eat Clean 7 ngày",
-        quantity: 2,
-      },
-    ],
-  },
-  {
-    id: "2",
-    name: "Gói Bulking 30 ngày",
-    description: "60 bữa ăn giàu protein dành cho mục tiêu tăng cơ",
-    duration_days: 30,
-    meals_per_day: 2,
-    price: 3600000,
-    is_active: true,
-    gifts: [
-      {
-        id: "2",
-        product_id: "1",
-        product_name: "Whey Protein vị vani",
-        gift_name: "Tặng 1 túi Whey Protein vị vani",
-        description: "Quà tặng kèm khi đăng ký gói Bulking 30 ngày",
-        quantity: 1,
-      },
-    ],
-  },
-];
+function checkoutErrorMessage(error: unknown, fallback: string) {
+  if (!(error instanceof ApiError)) return fallback;
+  switch (error.code) {
+    case "NETWORK_ERROR":
+      return "Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối và thử lại.";
+    case "INVALID_START_DATE":
+      return "Ngày bắt đầu không nằm trong khoảng 1–30 ngày tới.";
+    case "SUBSCRIPTION_OVERLAP":
+      return "Lịch gói ăn bị trùng. Vui lòng chọn ngày bắt đầu khác.";
+    case "ADDRESS_NOT_FOUND":
+      return "Địa chỉ giao hàng không hợp lệ. Vui lòng chọn lại địa chỉ.";
+    case "MEAL_UNAVAILABLE":
+      return "Một hoặc nhiều món đã chọn không còn khả dụng. Vui lòng chọn món khác.";
+    default:
+      return fallback;
+  }
+}
 
-const emptyPlans: SubscriptionPlan[] = [];
+function mealSwapErrorMessage(error: unknown) {
+  if (!(error instanceof ApiError)) return "Không thể gửi yêu cầu đổi món. Vui lòng thử lại.";
+  switch (error.code) {
+    case "NETWORK_ERROR":
+      return "Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối và thử lại.";
+    case "MEAL_UNAVAILABLE":
+      return "Món thay thế không còn khả dụng. Vui lòng chọn món khác.";
+    case "SWAP_ALREADY_PENDING":
+      return "Suất ăn này đã có yêu cầu đổi món đang chờ xử lý.";
+    case "DELIVERY_NOT_AVAILABLE":
+      return "Lịch giao này không còn nhận yêu cầu thay đổi.";
+    default:
+      return "Không thể gửi yêu cầu đổi món. Vui lòng thử lại.";
+  }
+}
+
+function paymentStatusLabel(status: string | null) {
+  switch (status) {
+    case "PAID":
+      return "Đã thanh toán";
+    case "FAILED":
+      return "Thanh toán thất bại";
+    case "REFUNDED":
+      return "Đã hoàn tiền";
+    default:
+      return "Chờ thanh toán";
+  }
+}
 
 export function SubscriptionPhaseBadge({ phase }: { phase: CustomerSubscription["phase"] }) {
   switch (phase) {
     case "IN_PROGRESS":
-      return <Badge variant="success">Active</Badge>;
+      return <Badge variant="success">Đang hoạt động</Badge>;
     case "UPCOMING":
-      return <Badge variant="info">Upcoming</Badge>;
+      return <Badge variant="info">Sắp diễn ra</Badge>;
     case "PENDING":
-      return <Badge variant="warning">Pending confirmation</Badge>;
+      return <Badge variant="warning">Chờ xác nhận</Badge>;
+    case "PAUSED":
+      return <Badge variant="warning">Tạm dừng</Badge>;
     case "CANCELLED":
-      return <Badge variant="destructive">Cancelled</Badge>;
+      return <Badge variant="destructive">Đã hủy</Badge>;
     case "ENDED":
-      return <Badge variant="secondary">Completed</Badge>;
+      return <Badge variant="secondary">Đã hoàn tất</Badge>;
   }
 }
 
@@ -147,20 +158,22 @@ function defaultCheckoutWindow(): CheckoutWindow {
 function SubscriptionCheckoutDialog({
   plan,
   window: checkoutWindow,
-  isSamplePreview,
+  startDate,
+  deliveryTimeSlot,
+  selectedMeals,
   onClose,
   onSuccess,
 }: {
   plan: SubscriptionPlan;
   window: CheckoutWindow;
-  isSamplePreview: boolean;
+  startDate: string;
+  deliveryTimeSlot: DeliveryTimeSlot;
+  selectedMeals: Meal[];
   onClose: () => void;
   onSuccess: (created: CustomerSubscription) => void;
 }) {
   const queryClient = useQueryClient();
-  const startDateInputId = useId();
   const addressSelectId = useId();
-  const [startDate, setStartDate] = useState(checkoutWindow.earliest_start_date);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [addingAddress, setAddingAddress] = useState(false);
   const [recipientName, setRecipientName] = useState("");
@@ -174,7 +187,7 @@ function SubscriptionCheckoutDialog({
   const sessionQuery = useQuery({
     queryKey: ["session", "subscription-checkout"],
     queryFn: ({ signal }) => api("/session", sessionSchema, { signal }),
-    enabled: hasToken && !isSamplePreview,
+    enabled: hasToken,
     retry: false,
   });
 
@@ -183,14 +196,14 @@ function SubscriptionCheckoutDialog({
   const addressesQuery = useQuery({
     queryKey: ["customer", "addresses", customerUser?.id],
     queryFn: ({ signal }) => subscriptionApi.listAddresses(customerUser!.id, signal),
-    enabled: Boolean(customerUser) && !isSamplePreview,
+    enabled: Boolean(customerUser),
     retry: false,
   });
 
   const mySubscriptionsQuery = useQuery({
     queryKey: ["customer", "subscriptions"],
     queryFn: ({ signal }) => subscriptionApi.listMySubscriptions(signal),
-    enabled: Boolean(customerUser) && !isSamplePreview,
+    enabled: Boolean(customerUser),
     retry: false,
   });
 
@@ -230,7 +243,9 @@ function SubscriptionCheckoutDialog({
       setAddressError("");
     },
     onError: (err) => {
-      setAddressError(err instanceof Error ? err.message : "Could not save address.");
+      setAddressError(
+        checkoutErrorMessage(err, "Không thể lưu địa chỉ. Vui lòng kiểm tra thông tin và thử lại."),
+      );
     },
   });
 
@@ -241,12 +256,10 @@ function SubscriptionCheckoutDialog({
         address_id: selectedAddressId,
         start_date: startDate,
         payment_method: "COD",
+        meal_ids: selectedMeals.map(({ id }) => id),
+        delivery_time_slot: deliveryTimeSlot,
       }),
     onSuccess: async (res) => {
-      if (typeof window !== "undefined" && typeof window.localStorage?.setItem === "function") {
-        window.localStorage.setItem("fitfuel-premium-preview", "active");
-        window.localStorage.setItem("fitfuel-premium-plan", plan.id);
-      }
       await queryClient.invalidateQueries({ queryKey: ["customer", "subscriptions"] });
       await queryClient.invalidateQueries({ queryKey: ["admin", "subscriptions"] });
       onSuccess(res.data);
@@ -256,7 +269,7 @@ function SubscriptionCheckoutDialog({
   function handleSaveAddress() {
     setAddressError("");
     if (!recipientName.trim() || !phone.trim() || !addressDetail.trim()) {
-      setAddressError("Fill in recipient name, phone number, and street address.");
+      setAddressError("Nhập tên người nhận, số điện thoại và địa chỉ.");
       return;
     }
     createAddressMutation.mutate();
@@ -283,7 +296,7 @@ function SubscriptionCheckoutDialog({
           <DialogTitle className="font-display text-xl">{plan.name}</DialogTitle>
           <DialogDescription>
             {plan.description ||
-              `${plan.duration_days} days · ${plan.meals_per_day} meals per day (${totalMeals} meals total)`}
+              `${plan.duration_days} ngày · ${plan.meals_per_day} bữa mỗi ngày (${totalMeals} bữa)`}
           </DialogDescription>
         </DialogHeader>
 
@@ -291,30 +304,30 @@ function SubscriptionCheckoutDialog({
           {/* Plan summary */}
           <div className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-secondary/40 p-3.5 text-sm">
             <div>
-              <p className="text-xs text-muted-foreground">Duration</p>
-              <p className="mt-0.5 font-semibold tabular-nums">{plan.duration_days} days</p>
+              <p className="text-xs text-muted-foreground">Thời hạn</p>
+              <p className="mt-0.5 font-semibold tabular-nums">{plan.duration_days} ngày</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Meals included</p>
+              <p className="text-xs text-muted-foreground">Số bữa</p>
               <p className="mt-0.5 font-semibold tabular-nums">
-                {plan.meals_per_day}/day · {totalMeals} total
+                {plan.meals_per_day}/ngày · {totalMeals} bữa
               </p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Plan price</p>
+              <p className="text-xs text-muted-foreground">Giá gói</p>
               <p className="mt-0.5 font-semibold tabular-nums">{vnd.format(plan.price)}</p>
             </div>
           </div>
 
           {/* Attached gifts */}
-          <section aria-label="Included gifts" className="space-y-2">
+          <section aria-label="Quà tặng đi kèm" className="space-y-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <Gift className="size-4 text-primary" aria-hidden />
-              Included gifts ({plan.gifts.length})
+              Quà tặng đi kèm ({plan.gifts.length})
             </h3>
             {plan.gifts.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No promotional gifts are bundled with this plan.
+                Gói này hiện không có quà tặng.
               </p>
             ) : (
               <ul className="divide-y divide-border rounded-lg border border-border bg-card">
@@ -329,7 +342,7 @@ function SubscriptionCheckoutDialog({
                       )}
                       {gift.product_name && (
                         <p className="mt-0.5 text-xs text-muted-foreground">
-                          Product: {gift.product_name}
+                          Sản phẩm: {gift.product_name}
                         </p>
                       )}
                     </div>
@@ -342,84 +355,63 @@ function SubscriptionCheckoutDialog({
             )}
           </section>
 
-          {/* Start & End date condition checker */}
-          <section aria-label="Subscription schedule" className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor={startDateInputId}>Start date</Label>
-                <Input
-                  id={startDateInputId}
-                  type="date"
-                  className="h-11"
-                  value={startDate}
-                  min={checkoutWindow.earliest_start_date}
-                  max={checkoutWindow.latest_start_date}
-                  aria-invalid={dateCheck.error ? true : undefined}
-                  aria-describedby={
-                    dateCheck.error ? `${startDateInputId}-error` : `${startDateInputId}-hint`
-                  }
-                  onChange={(event) => {
-                    setStartDate(event.target.value);
-                    checkoutMutation.reset();
-                  }}
-                />
+          <section aria-label="Tóm tắt cấu hình gói" className="space-y-3">
+            <h3 className="text-sm font-semibold">Cấu hình giao hàng</h3>
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-muted-foreground">Ngày bắt đầu</dt>
+                <dd className="mt-0.5 font-medium tabular-nums">{formatCalendarDate(startDate)}</dd>
               </div>
-              <div className="space-y-1.5">
-                <span className="block text-sm font-medium leading-none">Calculated end date</span>
-                <div
-                  aria-live="polite"
-                  className="flex h-11 items-center rounded-md border border-border bg-muted px-3 text-sm font-medium tabular-nums"
-                >
+              <div>
+                <dt className="text-xs text-muted-foreground">Khung giờ giao</dt>
+                <dd className="mt-0.5 font-medium">{deliveryTimeSlot}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Ngày kết thúc dự kiến</dt>
+                <dd className="mt-0.5 font-medium tabular-nums">
                   {dateCheck.endDate
-                    ? `${formatCalendarDate(dateCheck.endDate)} (${plan.duration_days} days)`
-                    : "Select a valid start date"}
-                </div>
+                    ? formatCalendarDate(dateCheck.endDate)
+                    : "Chưa có ngày hợp lệ"}
+                </dd>
               </div>
-            </div>
-            <p id={`${startDateInputId}-hint`} className="text-xs text-muted-foreground">
-              Allowed start window: {formatCalendarDate(checkoutWindow.earliest_start_date)} to{" "}
-              {formatCalendarDate(checkoutWindow.latest_start_date)} (at least 1 day lead time for
-              kitchen prep).
-            </p>
+            </dl>
+            <ul className="divide-y divide-border border-y border-border">
+              {selectedMeals.map((meal, index) => (
+                <li key={`${meal.id}-${index}`} className="py-2 text-sm">
+                  Suất {index + 1}: <span className="font-medium">{meal.name}</span>
+                </li>
+              ))}
+            </ul>
             {dateCheck.error && (
-              <p id={`${startDateInputId}-error`} role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive">
                 {dateCheck.error}
               </p>
             )}
           </section>
 
-          {/* Checkout section depending on connectivity & session */}
-          {isSamplePreview ? (
-            <Alert variant="info" role="note">
-              <AlertDescription>
-                Live subscription service is currently offline. You can inspect plan details, gifts,
-                and start/end date validation above; connect the backend to place a subscription.
-              </AlertDescription>
-            </Alert>
-          ) : !hasToken || (sessionQuery.isError && !sessionQuery.isPending) ? (
+          {!hasToken || (sessionQuery.isError && !sessionQuery.isPending) ? (
             <div className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/40 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm">
-                <p className="font-semibold">Sign in to subscribe</p>
+                <p className="font-semibold">Đăng nhập để đăng ký gói</p>
                 <p className="mt-0.5 text-muted-foreground">
-                  Sign in with a customer account to choose your delivery address and complete
-                  checkout.
+                  Đăng nhập bằng tài khoản khách hàng để chọn địa chỉ và hoàn tất đăng ký.
                 </p>
               </div>
               <Button asChild className="min-h-11 shrink-0">
-                <Link to="/login">Sign in</Link>
+                <Link to="/login">Đăng nhập</Link>
               </Button>
             </div>
           ) : sessionQuery.isPending ? (
             <p role="status" className="text-sm text-muted-foreground">
-              Checking your account session…
+              Đang kiểm tra tài khoản…
             </p>
           ) : sessionQuery.data?.data.role === "ADMIN" ? (
             <Alert variant="info" role="note">
               <AlertDescription>
-                You are signed in as an administrator. Customer subscription checkout requires a
-                customer account, or manage plans in{" "}
+                Bạn đang đăng nhập bằng tài khoản quản trị. Cần tài khoản khách hàng để đăng ký gói;
+                quản lý gói tại{" "}
                 <Link to="/admin" className="font-semibold underline">
-                  Kitchen operations
+                  Quản trị Bếp Fit
                 </Link>
                 .
               </AlertDescription>
@@ -432,7 +424,7 @@ function SubscriptionCheckoutDialog({
             >
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label htmlFor={addressSelectId}>Delivery address</Label>
+                  <Label htmlFor={addressSelectId}>Địa chỉ nhận hàng</Label>
                   {!addingAddress && (
                     <Button
                       type="button"
@@ -442,19 +434,19 @@ function SubscriptionCheckoutDialog({
                       onClick={() => setAddingAddress(true)}
                     >
                       <Plus className="size-3.5" aria-hidden />
-                      Add new address
+                      Thêm địa chỉ mới
                     </Button>
                   )}
                 </div>
 
                 {addressesQuery.isPending ? (
                   <p role="status" className="text-sm text-muted-foreground">
-                    Loading saved addresses…
+                    Đang tải địa chỉ đã lưu…
                   </p>
                 ) : addresses.length > 0 && !addingAddress ? (
                   <Select value={selectedAddressId} onValueChange={setSelectedAddressId}>
                     <SelectTrigger id={addressSelectId} className="h-11 w-full">
-                      <SelectValue placeholder="Choose a delivery address" />
+                      <SelectValue placeholder="Chọn địa chỉ nhận hàng" />
                     </SelectTrigger>
                     <SelectContent>
                       {addresses.map((addr) => (
@@ -467,7 +459,7 @@ function SubscriptionCheckoutDialog({
                 ) : !addingAddress ? (
                   <div className="rounded-lg border border-border bg-secondary/30 p-3.5 text-sm">
                     <p className="text-muted-foreground">
-                      You don’t have a saved delivery address yet.
+                      Bạn chưa lưu địa chỉ nhận hàng.
                     </p>
                     <Button
                       type="button"
@@ -475,7 +467,7 @@ function SubscriptionCheckoutDialog({
                       className="mt-2 min-h-11"
                       onClick={() => setAddingAddress(true)}
                     >
-                      Add delivery address
+                      Thêm địa chỉ nhận hàng
                     </Button>
                   </div>
                 ) : null}
@@ -483,10 +475,10 @@ function SubscriptionCheckoutDialog({
 
               {addingAddress && (
                 <div className="space-y-3 rounded-lg border border-border bg-secondary/30 p-4">
-                  <p className="text-sm font-semibold">New delivery address</p>
+                  <p className="text-sm font-semibold">Địa chỉ nhận hàng mới</p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label htmlFor="new-addr-recipient">Recipient name</Label>
+                      <Label htmlFor="new-addr-recipient">Tên người nhận</Label>
                       <Input
                         id="new-addr-recipient"
                         value={recipientName}
@@ -496,7 +488,7 @@ function SubscriptionCheckoutDialog({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="new-addr-phone">Phone number</Label>
+                      <Label htmlFor="new-addr-phone">Số điện thoại</Label>
                       <Input
                         id="new-addr-phone"
                         value={phone}
@@ -507,7 +499,7 @@ function SubscriptionCheckoutDialog({
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="new-addr-detail">Street address</Label>
+                    <Label htmlFor="new-addr-detail">Địa chỉ chi tiết</Label>
                     <Textarea
                       id="new-addr-detail"
                       rows={2}
@@ -527,7 +519,7 @@ function SubscriptionCheckoutDialog({
                       disabled={createAddressMutation.isPending}
                       onClick={handleSaveAddress}
                     >
-                      {createAddressMutation.isPending ? "Saving…" : "Save address"}
+                      {createAddressMutation.isPending ? "Đang lưu…" : "Lưu địa chỉ"}
                     </Button>
                     {addresses.length > 0 && (
                       <Button
@@ -540,7 +532,7 @@ function SubscriptionCheckoutDialog({
                           setAddressError("");
                         }}
                       >
-                        Cancel
+                        Hủy
                       </Button>
                     )}
                   </div>
@@ -549,10 +541,8 @@ function SubscriptionCheckoutDialog({
 
               <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/40 px-3.5 py-3 text-sm">
                 <div>
-                  <p className="font-medium">Payment method</p>
-                  <p className="text-xs text-muted-foreground">
-                    Cash on delivery (COD) · confirmed on your first scheduled delivery
-                  </p>
+                  <p className="font-medium">Phương thức thanh toán</p>
+                  <p className="text-xs text-muted-foreground">Thanh toán khi nhận hàng (COD)</p>
                 </div>
                 <Badge variant="outline">COD</Badge>
               </div>
@@ -560,9 +550,10 @@ function SubscriptionCheckoutDialog({
               {checkoutMutation.isError && (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    {checkoutMutation.error instanceof ApiError
-                      ? checkoutMutation.error.message
-                      : "Could not complete subscription checkout. Please try again."}
+                    {checkoutErrorMessage(
+                      checkoutMutation.error,
+                      "Không thể hoàn tất đăng ký. Vui lòng thử lại.",
+                    )}
                   </AlertDescription>
                 </Alert>
               )}
@@ -578,9 +569,9 @@ function SubscriptionCheckoutDialog({
             disabled={checkoutMutation.isPending}
             onClick={onClose}
           >
-            Close
+            Đóng
           </Button>
-          {customerUser && !isSamplePreview && (
+          {customerUser && (
             <Button
               type="submit"
               form="subscription-checkout-form"
@@ -593,8 +584,8 @@ function SubscriptionCheckoutDialog({
               }
             >
               {checkoutMutation.isPending
-                ? "Submitting…"
-                : `Confirm subscription · ${vnd.format(plan.price)}`}
+                ? "Đang gửi…"
+                : `Xác nhận đăng ký · ${vnd.format(plan.price)}`}
             </Button>
           )}
         </DialogFooter>
@@ -607,6 +598,9 @@ export function SubscriptionPlans() {
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
   const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
   const [recentSubscription, setRecentSubscription] = useState<CustomerSubscription | null>(null);
+  const [selectedMealIds, setSelectedMealIds] = useState<string[]>([]);
+  const [startDate, setStartDate] = useState("");
+  const [deliveryTimeSlot, setDeliveryTimeSlot] = useState<DeliveryTimeSlot>(deliverySlots[0]);
 
   const plansQuery = useQuery({
     queryKey: ["public", "subscription-plans"],
@@ -615,8 +609,7 @@ export function SubscriptionPlans() {
     refetchOnWindowFocus: false,
   });
 
-  const isSampleFallback = plansQuery.isError && !plansQuery.data;
-  const plans = plansQuery.data?.data ?? (isSampleFallback ? previewPlans : emptyPlans);
+  const plans = plansQuery.data?.data ?? [];
   const checkoutWindow = plansQuery.data?.checkout_window ?? defaultCheckoutWindow();
 
   useEffect(() => {
@@ -628,6 +621,72 @@ export function SubscriptionPlans() {
   }, [plans, selectedPlanId]);
 
   const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0] ?? null;
+  const mealsQuery = useQuery({
+    queryKey: ["public", "subscription-meals"],
+    queryFn: ({ signal }) => menuApi.listMeals({}, 1, signal, 100),
+    enabled: Boolean(activePlan),
+    retry: false,
+  });
+  const availableMeals = mealsQuery.data?.data ?? [];
+
+  useEffect(() => {
+    if (!plansQuery.data || startDate) return;
+    setStartDate(plansQuery.data.checkout_window.earliest_start_date);
+  }, [plansQuery.data, startDate]);
+
+  useEffect(() => {
+    if (!activePlan || availableMeals.length === 0) return;
+    setSelectedMealIds((current) => {
+      const next = Array.from({ length: activePlan.meals_per_day }, (_, index) => {
+        const existing = current[index];
+        if (existing && availableMeals.some((meal) => meal.id === existing)) return existing;
+        return "";
+      });
+      return next.length === current.length && next.every((mealId, index) => mealId === current[index])
+        ? current
+        : next;
+    });
+  }, [activePlan, availableMeals]);
+
+  const selectedMeals = selectedMealIds
+    .map((id) => availableMeals.find((meal) => meal.id === id))
+    .filter((meal): meal is Meal => Boolean(meal));
+  const hasCompleteSelection = Boolean(
+    activePlan && selectedMeals.length === activePlan.meals_per_day,
+  );
+  const averageMacros = activePlan
+    ? [
+        {
+          label: "Năng lượng",
+          unit: "kcal",
+          value: selectedMeals.reduce((total, meal) => total + meal.calories, 0),
+        },
+        {
+          label: "Đạm",
+          unit: "g",
+          value: selectedMeals.reduce((total, meal) => total + meal.protein_g, 0),
+        },
+        {
+          label: "Tinh bột",
+          unit: "g",
+          value: selectedMeals.reduce((total, meal) => total + meal.carbs_g, 0),
+        },
+        {
+          label: "Chất béo",
+          unit: "g",
+          value: selectedMeals.reduce((total, meal) => total + meal.fat_g, 0),
+        },
+      ].map((macro) => ({
+        ...macro,
+        value: selectedMeals.length === activePlan.meals_per_day
+          ? macro.value / activePlan.meals_per_day
+          : null,
+      }))
+    : [];
+  const plannedEndDate = activePlan ? computeEndDate(startDate, activePlan.duration_days) : null;
+  const startDateAllowed =
+    startDate >= checkoutWindow.earliest_start_date &&
+    startDate <= checkoutWindow.latest_start_date;
 
   return (
     <section
@@ -637,49 +696,47 @@ export function SubscriptionPlans() {
     >
       <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[1.08fr_0.92fr] lg:gap-14 lg:px-12">
         <div>
-          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-coral">
-            <Sparkles className="size-4" aria-hidden /> FitFuel Plus · Meal subscriptions
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-primary">
+            <Sparkles className="size-4" aria-hidden /> Bếp Fit · Gói ăn theo lịch
           </p>
           <h2
             id="subscription-plans-heading"
             className="mt-3 max-w-lg font-display text-4xl font-bold leading-tight sm:text-5xl"
           >
-            Your week, fueled on autopilot.
+            Chọn gói ăn phù hợp lịch trình
           </h2>
           <p className="mt-4 max-w-lg leading-relaxed text-muted-foreground">
-            Compare 7-day and 30-day meal packages, review included bonus gifts, and schedule your
-            start date with automatic delivery window checks.
+            Chọn gói 7 hoặc 30 ngày, cấu hình món ăn, ngày bắt đầu và khung giờ giao trước khi đăng ký.
           </p>
 
           {recentSubscription && (
             <Alert variant="success" role="status" className="mt-5">
               <AlertDescription>
-                Subscription registered: <strong>{recentSubscription.plan_name}</strong> from{" "}
-                <strong>{formatCalendarDate(recentSubscription.start_date)}</strong> to{" "}
-                <strong>{formatCalendarDate(recentSubscription.end_date)}</strong> (
-                {vnd.format(recentSubscription.total_amount)} · {recentSubscription.payment_method}
-                ).{" "}
+                Đã đăng ký gói <strong>{recentSubscription.plan_name}</strong> từ{" "}
+                <strong>{formatCalendarDate(recentSubscription.start_date)}</strong> đến{" "}
+                <strong>{formatCalendarDate(recentSubscription.end_date)}</strong>, giao{" "}
+                {recentSubscription.delivery_time_slot ?? "theo khung giờ đã chọn"} (
+                {vnd.format(recentSubscription.total_amount)} · {recentSubscription.payment_method}).
+                {" "}
                 <Link to="/dashboard" className="font-semibold underline">
-                  View in your fuel tracker
+                  Xem gói đã đăng ký
                 </Link>
               </AlertDescription>
             </Alert>
           )}
 
-          {isSampleFallback && (
-            <Alert variant="info" role="note" className="mt-5">
+          {plansQuery.isError && (
+            <Alert variant="destructive" className="mt-5">
               <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Live subscription catalog is offline. Sample 7-day and 30-day plan previews are
-                  shown below.
-                </span>
+                <span>Không thể tải danh sách gói ăn.</span>
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  className="min-h-11"
+                  disabled={plansQuery.isFetching}
                   onClick={() => void plansQuery.refetch()}
                 >
-                  Retry
+                  Thử lại
                 </Button>
               </AlertDescription>
             </Alert>
@@ -691,18 +748,18 @@ export function SubscriptionPlans() {
               className="mt-7 flex min-h-40 items-center gap-2 text-sm text-muted-foreground"
             >
               <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden />
-              Loading subscription plans…
+              Đang tải danh sách gói ăn…
             </div>
           ) : plans.length === 0 ? (
             <p role="status" className="mt-7 text-sm text-muted-foreground">
-              No subscription plans are currently open for registration.
+              Hiện chưa có gói 7 ngày hoặc 30 ngày được mở đăng ký.
             </p>
           ) : (
             <>
               <div
                 className="mt-7 grid gap-4 sm:grid-cols-2"
                 role="group"
-                aria-label="Available subscription plans"
+                aria-label="Các gói ăn đang mở đăng ký"
               >
                 {plans.map((plan) => {
                   const selected = activePlan?.id === plan.id;
@@ -711,7 +768,10 @@ export function SubscriptionPlans() {
                     <button
                       key={plan.id}
                       type="button"
-                      onClick={() => setSelectedPlanId(plan.id)}
+                      onClick={() => {
+                        setSelectedPlanId(plan.id);
+                        setCheckoutPlan(null);
+                      }}
                       aria-pressed={selected}
                       className={`relative flex min-h-44 flex-col justify-between rounded-lg border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         selected
@@ -725,11 +785,11 @@ export function SubscriptionPlans() {
                             {plan.name}
                           </span>
                           <Badge variant={plan.duration_days >= 30 ? "info" : "secondary"}>
-                            {plan.duration_days} days
+                            {plan.duration_days} ngày
                           </Badge>
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {plan.meals_per_day} meals/day · {totalMeals} meals total
+                          {plan.meals_per_day} bữa/ngày · {totalMeals} bữa
                         </p>
                         {plan.description && (
                           <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
@@ -745,8 +805,8 @@ export function SubscriptionPlans() {
                         <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                           <Gift className="size-3.5 shrink-0 text-primary" aria-hidden />
                           {plan.gifts.length > 0
-                            ? `${plan.gifts.length} included ${plan.gifts.length === 1 ? "gift" : "gifts"}: ${plan.gifts.map((g) => `${g.gift_name} (×${g.quantity})`).join(", ")}`
-                            : "Standard meal delivery package"}
+                            ? `${plan.gifts.length} quà tặng: ${plan.gifts.map((g) => `${g.gift_name} (×${g.quantity})`).join(", ")}`
+                            : "Gói giao món theo lịch"}
                         </span>
                       </div>
                     </button>
@@ -761,7 +821,7 @@ export function SubscriptionPlans() {
                       <h3 className="font-display text-lg font-bold">{activePlan.name}</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {activePlan.description ||
-                          `${activePlan.duration_days} days · ${activePlan.meals_per_day} meals/day`}
+                          `${activePlan.duration_days} ngày · ${activePlan.meals_per_day} bữa/ngày`}
                       </p>
                     </div>
                     <div className="text-right">
@@ -775,49 +835,184 @@ export function SubscriptionPlans() {
                               (activePlan.duration_days * activePlan.meals_per_day),
                           ),
                         )}{" "}
-                        / meal
+                        / bữa
                       </p>
                     </div>
                   </div>
 
                   <dl className="mt-4 grid grid-cols-2 gap-3 border-y border-border py-3 text-sm sm:grid-cols-3">
                     <div>
-                      <dt className="text-xs text-muted-foreground">Duration</dt>
+                      <dt className="text-xs text-muted-foreground">Thời hạn</dt>
                       <dd className="mt-0.5 flex items-center gap-1.5 font-semibold tabular-nums">
                         <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
-                        {activePlan.duration_days} days
+                        {activePlan.duration_days} ngày
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted-foreground">Daily portions</dt>
+                      <dt className="text-xs text-muted-foreground">Số bữa mỗi ngày</dt>
                       <dd className="mt-0.5 flex items-center gap-1.5 font-semibold tabular-nums">
                         <UtensilsCrossed className="size-4 text-muted-foreground" aria-hidden />
-                        {activePlan.meals_per_day} meals / day (
-                        {activePlan.duration_days * activePlan.meals_per_day} meals)
+                        {activePlan.meals_per_day} bữa/ngày (
+                        {activePlan.duration_days * activePlan.meals_per_day} bữa)
                       </dd>
                     </div>
                     <div className="col-span-2 sm:col-span-1">
-                      <dt className="text-xs text-muted-foreground">Example schedule</dt>
+                      <dt className="text-xs text-muted-foreground">Tổng số bữa</dt>
                       <dd className="mt-0.5 font-semibold tabular-nums">
-                        {formatCalendarDate(checkoutWindow.earliest_start_date)} →{" "}
-                        {formatCalendarDate(
-                          computeEndDate(
-                            checkoutWindow.earliest_start_date,
-                            activePlan.duration_days,
-                          ) ?? checkoutWindow.earliest_start_date,
-                        )}
+                        {activePlan.duration_days * activePlan.meals_per_day} bữa trong gói
                       </dd>
                     </div>
                   </dl>
 
+                  <section aria-labelledby="plan-meal-selection" className="mt-4 space-y-3">
+                    <div>
+                      <h4 id="plan-meal-selection" className="font-semibold">
+                        Chọn món trong gói
+                      </h4>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Thực đơn đã chọn sẽ áp dụng cho từng ngày giao. Dùng danh sách bên dưới để đổi món.
+                      </p>
+                    </div>
+                    {mealsQuery.isPending ? (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        Đang tải thực đơn…
+                      </p>
+                    ) : mealsQuery.isError ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <p role="alert" className="text-sm text-destructive">
+                          Không thể tải món ăn trong thực đơn.
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          disabled={mealsQuery.isFetching}
+                          onClick={() => void mealsQuery.refetch()}
+                        >
+                          Thử lại
+                        </Button>
+                      </div>
+                    ) : availableMeals.length === 0 ? (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        Hiện chưa có món ăn khả dụng.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {Array.from({ length: activePlan.meals_per_day }, (_, index) => (
+                          <div key={`${activePlan.id}-meal-${index + 1}`} className="space-y-1.5">
+                            <Label htmlFor={`plan-${activePlan.id}-meal-${index}`}>
+                              Suất {index + 1} · Đổi món
+                            </Label>
+                            <Select
+                              value={selectedMealIds[index] ?? ""}
+                              onValueChange={(mealId) =>
+                                setSelectedMealIds((current) =>
+                                  current.map((id, slot) => (slot === index ? mealId : id)),
+                                )
+                              }
+                            >
+                              <SelectTrigger
+                                id={`plan-${activePlan.id}-meal-${index}`}
+                                className="min-h-11 w-full"
+                              >
+                                <SelectValue placeholder="Chọn món ăn" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {availableMeals.map((meal) => (
+                                  <SelectItem key={meal.id} value={meal.id} className="min-h-11">
+                                    {meal.name} · {planNumber.format(meal.calories)} kcal ·{" "}
+                                    {planNumber.format(meal.protein_g)} g đạm
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="text-sm font-semibold">Macro trung bình mỗi bữa</p>
+                      <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        {averageMacros.map((macro) => (
+                          <div key={macro.label}>
+                            <dt className="text-xs text-muted-foreground">{macro.label}</dt>
+                            <dd className="mt-0.5 text-sm font-semibold tabular-nums">
+                              {macro.value === null
+                                ? "Chưa đủ món"
+                                : `${planNumber.format(macro.value)} ${macro.unit}`}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  </section>
+
+                  <section aria-labelledby="plan-delivery-config" className="mt-5 space-y-3">
+                    <h4 id="plan-delivery-config" className="font-semibold">
+                      Ngày bắt đầu và giờ giao
+                    </h4>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`plan-${activePlan.id}-start-date`}>Ngày bắt đầu</Label>
+                        <Input
+                          id={`plan-${activePlan.id}-start-date`}
+                          type="date"
+                          required
+                          className="min-h-11"
+                          value={startDate}
+                          min={checkoutWindow.earliest_start_date}
+                          max={checkoutWindow.latest_start_date}
+                          onChange={(event) => setStartDate(event.target.value)}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Chọn ngày từ{" "}
+                          {formatCalendarDate(checkoutWindow.earliest_start_date)} đến{" "}
+                          {formatCalendarDate(checkoutWindow.latest_start_date)} (1–30 ngày tới).
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`plan-${activePlan.id}-delivery-slot`}>Khung giờ giao</Label>
+                        <Select
+                          value={deliveryTimeSlot}
+                          onValueChange={(value) =>
+                            setDeliveryTimeSlot(value as DeliveryTimeSlot)
+                          }
+                        >
+                          <SelectTrigger
+                            id={`plan-${activePlan.id}-delivery-slot`}
+                            className="min-h-11 w-full"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {deliverySlots.map((slot) => (
+                              <SelectItem key={slot} value={slot} className="min-h-11">
+                                {slot}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Ngày kết thúc dự kiến:{" "}
+                      <strong className="font-medium text-foreground">
+                        {plannedEndDate
+                          ? formatCalendarDate(plannedEndDate)
+                          : "Chọn ngày bắt đầu hợp lệ"}
+                      </strong>
+                    </p>
+                  </section>
+
                   <div className="mt-4 space-y-2">
                     <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       <Gift className="size-3.5 text-primary" aria-hidden />
-                      Gifts included with this plan
+                      Quà tặng đi kèm
                     </p>
                     {activePlan.gifts.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
-                        No bonus gifts configured for this plan.
+                        Gói này chưa có quà tặng.
                       </p>
                     ) : (
                       <ul className="grid gap-2 sm:grid-cols-2">
@@ -849,12 +1044,18 @@ export function SubscriptionPlans() {
                     <Button
                       type="button"
                       className="min-h-11 rounded-sm font-bold"
+                      disabled={
+                        !hasCompleteSelection ||
+                        mealsQuery.isPending ||
+                        mealsQuery.isError ||
+                        !startDateAllowed
+                      }
                       onClick={() => setCheckoutPlan(activePlan)}
                     >
-                      Register this plan <ArrowRight className="size-4" aria-hidden />
+                      Đăng ký gói này <ArrowRight className="size-4" aria-hidden />
                     </Button>
                     <Button asChild variant="outline" className="min-h-11 rounded-sm">
-                      <Link to="/dashboard">View my subscriptions</Link>
+                      <Link to="/dashboard">Xem gói đã đăng ký</Link>
                     </Button>
                   </div>
                 </div>
@@ -879,8 +1080,8 @@ export function SubscriptionPlans() {
             </article>
           ))}
           <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2 sm:px-5">
-            <CalendarClock className="size-4 text-coral" aria-hidden /> Start dates require 1–30
-            days advance notice and automatically prevent overlapping active plans.
+            <CalendarClock className="size-4 text-primary" aria-hidden /> Ngày bắt đầu cách hôm nay
+            từ 1–30 ngày; hệ thống ngăn đăng ký trùng lịch đang hoạt động.
           </div>
         </div>
       </div>
@@ -889,7 +1090,9 @@ export function SubscriptionPlans() {
         <SubscriptionCheckoutDialog
           plan={checkoutPlan}
           window={checkoutWindow}
-          isSamplePreview={isSampleFallback}
+          startDate={startDate}
+          deliveryTimeSlot={deliveryTimeSlot}
+          selectedMeals={selectedMeals}
           onClose={() => setCheckoutPlan(null)}
           onSuccess={(created) => {
             setCheckoutPlan(null);
@@ -901,12 +1104,191 @@ export function SubscriptionPlans() {
   );
 }
 
+type LifecycleAction = "pause" | "resume" | "cancel";
+
+function deliveryCanChange(delivery: SubscriptionTimelineDelivery) {
+  const kitchenToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  return (delivery.status === "SCHEDULED" || delivery.status === "PAUSED") &&
+    delivery.delivery_date >= kitchenToday &&
+    (!delivery.cutoff_at || new Date(delivery.cutoff_at).getTime() > Date.now());
+}
+
+function deliveryStatusLabel(delivery: SubscriptionTimelineDelivery) {
+  if ((delivery.status === "SCHEDULED" || delivery.status === "PAUSED") && !deliveryCanChange(delivery)) return "Đã chốt bếp";
+  return ({ SCHEDULED: "Có thể thay đổi", PAUSED: "Đang tạm dừng", LOCKED: "Đã khóa bếp", DELIVERED: "Đã giao", CANCELLED: "Đã hủy" } as Record<string, string>)[delivery.status] ?? delivery.status;
+}
+
+function SubscriptionLifecycleControls({
+  subscription,
+  deliveries,
+}: {
+  subscription: CustomerSubscription;
+  deliveries: SubscriptionTimelineDelivery[];
+}) {
+  const queryClient = useQueryClient();
+  const [action, setAction] = useState<LifecycleAction | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelDetail, setCancelDetail] = useState("");
+  const [resumeDate, setResumeDate] = useState("");
+  const [success, setSuccess] = useState("");
+  const changeable = deliveries.filter(deliveryCanChange);
+  const lockedOrDelivered = deliveries.filter((delivery) => delivery.status === "LOCKED" || delivery.status === "DELIVERED");
+  const cancelReasonOptions = ["Thay đổi kế hoạch", "Không còn nhu cầu", "Vấn đề giao nhận", "Khác"];
+  const mutation = useMutation({
+    mutationFn: () => {
+      if (action === "pause") return subscriptionApi.pause(subscription.id, { resume_date: resumeDate || null });
+      if (action === "resume") return subscriptionApi.resume(subscription.id, { resume_date: resumeDate || null });
+      if (action === "cancel") return subscriptionApi.cancel(subscription.id, (cancelReason === "Khác" ? cancelDetail : cancelReason).trim());
+      throw new Error("Chọn thao tác cần thực hiện.");
+    },
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["customer", "subscriptions"] }),
+        queryClient.invalidateQueries({ queryKey: ["customer", "subscription-deliveries"] }),
+      ]);
+      setSuccess(`${result.data.changed_days} ngày giao (${result.data.changed_meals} bữa) đã được ${action === "pause" ? "tạm dừng" : action === "resume" ? "mở lại" : "hủy"}.${result.data.effective_date ? ` Hiệu lực từ ${formatCalendarDate(result.data.effective_date)}.` : ""}`);
+      setAction(null);
+      setCancelReason("");
+      setCancelDetail("");
+      setResumeDate("");
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ["customer", "subscriptions"] });
+        void queryClient.invalidateQueries({ queryKey: ["customer", "subscription-deliveries"] });
+      }
+    },
+  });
+  const title = action === "pause" ? "Tạm dừng gói" : action === "resume" ? "Tiếp tục gói" : "Hủy gói";
+  const canManage = subscription.status === "ACTIVE" || subscription.status === "PAUSED" || subscription.status === "PENDING";
+
+  return (
+    <div className="space-y-3 border-y border-border py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">Lịch giao sắp tới</h4>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            {subscription.status === "PAUSED" ? (
+              <Button variant="outline" className="min-h-11" disabled={!changeable.some((d) => d.status === "PAUSED")} onClick={() => { mutation.reset(); setSuccess(""); setAction("resume"); }}>Tiếp tục</Button>
+            ) : (
+              <Button variant="outline" className="min-h-11" disabled={!changeable.some((d) => d.status === "SCHEDULED")} onClick={() => { mutation.reset(); setSuccess(""); setAction("pause"); }}>Tạm dừng</Button>
+            )}
+            <Button variant="destructive" className="min-h-11" disabled={!changeable.length} onClick={() => { mutation.reset(); setSuccess(""); setCancelReason(""); setCancelDetail(""); setAction("cancel"); }}>Hủy gói</Button>
+          </div>
+        )}
+      </div>
+      {deliveries.length ? (
+        <ul className="divide-y divide-border" aria-label={`Lịch giao ${subscription.plan_name}`}>
+          {deliveries.map((delivery) => {
+            const status = deliveryStatusLabel(delivery);
+            const variant: "warning" | "success" | "destructive" | "secondary" | "info" = delivery.status === "LOCKED" || status === "Đã chốt bếp" ? "warning" : delivery.status === "DELIVERED" ? "success" : delivery.status === "CANCELLED" ? "destructive" : delivery.status === "PAUSED" ? "secondary" : "info";
+            return <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span className="tabular-nums">{formatCalendarDate(delivery.delivery_date)} · {delivery.meal_count} bữa</span>
+              <span className="flex items-center gap-2"><Badge variant={variant}>{status}</Badge>{delivery.cutoff_at && deliveryCanChange(delivery) && <span className="text-xs text-muted-foreground">Chốt {new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date(delivery.cutoff_at))}</span>}</span>
+            </li>;
+          })}
+        </ul>
+      ) : <p className="text-sm text-muted-foreground">Không còn lịch giao sắp tới.</p>}
+      {success && <p role="status" className="text-sm text-success">{success}</p>}
+      <Dialog open={Boolean(action)} onOpenChange={(open) => { if (!open && !mutation.isPending) setAction(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg sm:max-w-lg">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-xl">{title}</DialogTitle>
+            <DialogDescription>{action === "cancel" ? "Chỉ các ngày giao chưa chốt bếp mới được hủy. Ngày đã giao hoặc đã khóa bếp vẫn giữ nguyên." : action === "pause" ? "Các ngày giao chưa chốt bếp sẽ tạm dừng; ngày đã khóa bếp hoặc đã giao không thay đổi." : "Các ngày tạm dừng còn trước mốc chốt bếp sẽ được xếp lại từ ngày giao hợp lệ sớm nhất."}</DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-2 gap-3 border-y border-border py-3 text-sm">
+            <div><dt className="text-muted-foreground">Ngày giao có thể thay đổi</dt><dd className="font-semibold tabular-nums">{changeable.length} ngày · {changeable.reduce((sum, item) => sum + item.meal_count, 0)} bữa</dd></div>
+            <div><dt className="text-muted-foreground">Đã giao / khóa bếp</dt><dd className="font-semibold tabular-nums">{lockedOrDelivered.length} ngày · {lockedOrDelivered.reduce((sum, item) => sum + item.meal_count, 0)} bữa</dd></div>
+          </dl>
+          {action === "cancel" && changeable[0] && <p className="text-sm">Ngày hiệu lực hủy dự kiến: <strong>{formatCalendarDate(changeable[0].delivery_date)}</strong>. Mốc chốt bếp được kiểm tra lại trên máy chủ khi xác nhận.</p>}
+          {action === "cancel" ? <div className="space-y-1.5"><Label htmlFor={`cancel-reason-${subscription.id}`}>Lý do hủy</Label><Select value={cancelReason} onValueChange={setCancelReason}><SelectTrigger id={`cancel-reason-${subscription.id}`} className="min-h-11"><SelectValue placeholder="Chọn lý do" /></SelectTrigger><SelectContent>{cancelReasonOptions.map((reason) => <SelectItem key={reason} value={reason}>{reason}</SelectItem>)}</SelectContent></Select>{cancelReason === "Khác" && <Textarea className="mt-2" aria-label="Nhập lý do hủy" maxLength={500} rows={2} placeholder="Nhập lý do hủy" value={cancelDetail} onChange={(event) => setCancelDetail(event.target.value)} />}</div> : action === "pause" ? <div className="space-y-1.5"><Label htmlFor={`resume-date-${subscription.id}`}>Dự kiến tiếp tục từ (không bắt buộc)</Label><Input id={`resume-date-${subscription.id}`} type="date" value={resumeDate} onChange={(event) => setResumeDate(event.target.value)} className="min-h-11" /></div> : null}
+          {mutation.isError && <p role="alert" className="text-sm text-destructive">{mutation.error instanceof ApiError && mutation.error.code === "KITCHEN_CUTOFF_CONFLICT" ? "Mốc chốt bếp vừa thay đổi; lịch đã được tải lại. Vui lòng kiểm tra các ngày còn thao tác." : mutation.error instanceof ApiError && mutation.error.code === "SUBSCRIPTION_STATE_CONFLICT" ? "Trạng thái gói vừa thay đổi. Lịch gói đã được tải lại." : mutation.error instanceof Error ? mutation.error.message : "Không thể cập nhật gói. Vui lòng thử lại."}</p>}
+          <DialogFooter className="gap-2 sm:space-x-0"><Button variant="outline" className="min-h-11" disabled={mutation.isPending} onClick={() => setAction(null)}>Quay lại</Button><Button variant={action === "cancel" ? "destructive" : "default"} className="min-h-11" disabled={mutation.isPending || changeable.length === 0 || (action === "cancel" && !(cancelReason === "Khác" ? cancelDetail : cancelReason).trim())} onClick={() => mutation.mutate()}>{mutation.isPending ? "Đang cập nhật…" : `Xác nhận ${title.toLocaleLowerCase("vi")}`}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 export function CustomerSubscriptionsPanel() {
+  const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["customer", "subscriptions"],
     queryFn: ({ signal }) => subscriptionApi.listMySubscriptions(signal),
     retry: false,
   });
+  const [swapSubscriptionId, setSwapSubscriptionId] = useState<string | null>(null);
+  const [selectedDeliveryId, setSelectedDeliveryId] = useState("");
+  const [selectedSlotNumber, setSelectedSlotNumber] = useState("");
+  const [replacementMealId, setReplacementMealId] = useState("");
+  const [swapReason, setSwapReason] = useState("");
+  const [swapSuccess, setSwapSuccess] = useState("");
+  const deliveriesQuery = useQuery({
+    queryKey: ["customer", "subscription-deliveries", swapSubscriptionId],
+    queryFn: ({ signal }) =>
+      subscriptionApi.listMyDeliveries(swapSubscriptionId!, signal),
+    enabled: Boolean(swapSubscriptionId),
+    retry: false,
+  });
+  const mealsQuery = useQuery({
+    queryKey: ["public", "subscription-meals"],
+    queryFn: ({ signal }) => menuApi.listMeals({}, 1, signal, 100),
+    enabled: Boolean(swapSubscriptionId),
+    retry: false,
+  });
+  const deliveries = deliveriesQuery.data?.data.filter(deliveryCanChange) ?? [];
+  const selectedDelivery = deliveries.find((delivery) => delivery.id === selectedDeliveryId);
+  const selectedSlot = selectedDelivery?.meals.find(
+    (meal) => String(meal.slot_number) === selectedSlotNumber,
+  );
+  const replacementMeals = (mealsQuery.data?.data ?? []).filter(
+    (meal) => meal.id !== selectedSlot?.meal_id,
+  );
+
+  useEffect(() => {
+    if (!swapSubscriptionId || !deliveriesQuery.data) return;
+    const firstDelivery = deliveriesQuery.data.data[0];
+    if (
+      !selectedDeliveryId ||
+      !deliveriesQuery.data.data.some((delivery) => delivery.id === selectedDeliveryId)
+    ) {
+      setSelectedDeliveryId(firstDelivery?.id ?? "");
+      setSelectedSlotNumber("");
+      setReplacementMealId("");
+    }
+  }, [swapSubscriptionId, deliveriesQuery.data, selectedDeliveryId]);
+
+  const swapMutation = useMutation({
+    mutationFn: () =>
+      subscriptionApi.requestMealSwap(swapSubscriptionId!, selectedDeliveryId, {
+        slot_number: Number(selectedSlotNumber),
+        replacement_meal_id: replacementMealId,
+        reason: swapReason.trim(),
+      }),
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["customer", "subscription-deliveries", swapSubscriptionId],
+      });
+      setSwapSuccess(
+        `Đã gửi yêu cầu đổi suất ${result.data.slot_number} ngày ${formatCalendarDate(result.data.delivery_date)} sang ${result.data.replacement_meal_name}.`,
+      );
+      setSwapSubscriptionId(null);
+      setSelectedDeliveryId("");
+      setSelectedSlotNumber("");
+      setReplacementMealId("");
+      setSwapReason("");
+    },
+  });
+
+  function openSwap(subscriptionId: string) {
+    setSwapSuccess("");
+    setSelectedDeliveryId("");
+    setSelectedSlotNumber("");
+    setReplacementMealId("");
+    setSwapReason("");
+    swapMutation.reset();
+    setSwapSubscriptionId(subscriptionId);
+  }
 
   return (
     <section
@@ -916,42 +1298,41 @@ export function CustomerSubscriptionsPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="customer-subscriptions-heading" className="font-display text-2xl font-bold">
-            Your meal subscriptions
+            Gói ăn của bạn
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Track your registered 7-day and 30-day plans, delivery dates, and bundled gifts.
+            Theo dõi các gói 7 và 30 ngày đã đăng ký, lịch giao và quà tặng đi kèm.
           </p>
         </div>
         <Button asChild variant="outline" className="min-h-11 rounded-sm">
-          <a href="/#plans">Browse plans</a>
+          <a href="/#plans">Xem các gói ăn</a>
         </Button>
       </div>
 
       {query.isPending ? (
         <p role="status" className="mt-4 text-sm text-muted-foreground">
-          Loading your subscriptions…
+          Đang tải danh sách gói ăn…
         </p>
       ) : query.isError ? (
         <div className="mt-4 space-y-3">
           <Alert variant="destructive">
             <AlertDescription>
-              Could not load your subscriptions. {query.error.message}
+              Không thể tải danh sách gói ăn. Vui lòng thử lại.
             </AlertDescription>
           </Alert>
           <Button variant="outline" className="min-h-11" onClick={() => void query.refetch()}>
-            Try again
+            Thử lại
           </Button>
         </div>
       ) : query.data.data.length === 0 ? (
         <div className="mt-4 rounded-lg border border-border bg-secondary/30 p-5 text-sm">
-          <p className="font-medium">You don’t have any meal subscriptions yet.</p>
+          <p className="font-medium">Bạn chưa đăng ký gói ăn nào.</p>
           <p className="mt-1 text-muted-foreground">
-            Choose a 7-day or 30-day meal package on the menu page to schedule recurring deliveries
-            and claim your plan gifts.
+            Chọn gói ăn 7 hoặc 30 ngày để lên lịch giao món và nhận quà tặng đi kèm.
           </p>
         </div>
       ) : (
-        <ul className="mt-5 grid gap-4 md:grid-cols-2" aria-label="Registered subscriptions">
+        <ul className="mt-5 grid gap-4 md:grid-cols-2" aria-label="Các gói đã đăng ký">
           {query.data.data.map((sub) => (
             <li
               key={sub.id}
@@ -964,8 +1345,8 @@ export function CustomerSubscriptionsPanel() {
                       {sub.plan_name}
                     </h3>
                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      {sub.duration_days} days · {sub.meals_per_day} meals/day (
-                      {sub.duration_days * sub.meals_per_day} meals)
+                      {sub.duration_days} ngày · {sub.meals_per_day} bữa/ngày (
+                      {sub.duration_days * sub.meals_per_day} bữa)
                     </p>
                   </div>
                   <SubscriptionPhaseBadge phase={sub.phase} />
@@ -973,21 +1354,21 @@ export function CustomerSubscriptionsPanel() {
 
                 <dl className="grid grid-cols-2 gap-2 border-y border-border py-2.5 text-sm">
                   <div>
-                    <dt className="text-xs text-muted-foreground">Schedule</dt>
+                    <dt className="text-xs text-muted-foreground">Lịch gói ăn</dt>
                     <dd className="mt-0.5 font-medium tabular-nums">
                       {formatCalendarDate(sub.start_date)} – {formatCalendarDate(sub.end_date)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-muted-foreground">Total & payment</dt>
+                    <dt className="text-xs text-muted-foreground">Tổng tiền · thanh toán</dt>
                     <dd className="mt-0.5 font-medium tabular-nums">
                       {vnd.format(sub.total_amount)} · {sub.payment_method} (
-                      {sub.payment_status ?? "PENDING"})
+                      {paymentStatusLabel(sub.payment_status)})
                     </dd>
                   </div>
                   {sub.address_detail && (
                     <div className="col-span-2">
-                      <dt className="text-xs text-muted-foreground">Delivery address</dt>
+                      <dt className="text-xs text-muted-foreground">Địa chỉ nhận hàng</dt>
                       <dd className="mt-0.5 flex items-start gap-1.5 text-xs [overflow-wrap:anywhere]">
                         <MapPin
                           className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
@@ -1000,13 +1381,50 @@ export function CustomerSubscriptionsPanel() {
                       </dd>
                     </div>
                   )}
+                  {sub.delivery_time_slot && (
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Khung giờ giao</dt>
+                      <dd className="mt-0.5 font-medium">{sub.delivery_time_slot}</dd>
+                    </div>
+                  )}
                 </dl>
+
+                {sub.meals && sub.meals.length > 0 && (
+                  <ul className="space-y-1 border-b border-border pb-3 text-sm">
+                    {sub.meals.map((meal) => (
+                      <li key={meal.slot_number}>
+                        Suất {meal.slot_number}: {meal.name}
+                        {meal.pending_swap && (
+                          <span className="block text-xs text-muted-foreground">
+                            Đang chờ xác nhận đổi sang {meal.pending_swap.replacement_name}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <SubscriptionLifecycleControls
+                  subscription={sub}
+                  deliveries={sub.deliveries ?? []}
+                />
+
+                {sub.phase !== "CANCELLED" && sub.phase !== "ENDED" && sub.status !== "PAUSED" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={() => openSwap(sub.id)}
+                  >
+                    Yêu cầu đổi món
+                  </Button>
+                )}
 
                 {sub.gifts.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                       <Gift className="size-3.5 text-primary" aria-hidden />
-                      Included gifts
+                      Quà tặng đi kèm
                     </p>
                     <ul className="space-y-1 text-xs">
                       {sub.gifts.map((gift) => (
@@ -1028,6 +1446,214 @@ export function CustomerSubscriptionsPanel() {
           ))}
         </ul>
       )}
+
+      {swapSuccess && (
+        <Alert variant="success" role="status" className="mt-4">
+          <AlertDescription>{swapSuccess}</AlertDescription>
+        </Alert>
+      )}
+
+      <Dialog
+        open={Boolean(swapSubscriptionId)}
+        onOpenChange={(open) => {
+          if (!open && !swapMutation.isPending) setSwapSubscriptionId(null);
+        }}
+      >
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg sm:max-w-xl">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-xl">Yêu cầu đổi món</DialogTitle>
+            <DialogDescription>
+              Chọn ngày giao và suất ăn cần đổi. Yêu cầu sẽ được gửi để xác nhận.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {deliveriesQuery.isPending ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Đang tải lịch giao…
+              </p>
+            ) : deliveriesQuery.isError ? (
+              <div className="space-y-2">
+                <p role="alert" className="text-sm text-destructive">
+                  Không thể tải lịch giao.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={deliveriesQuery.isFetching}
+                  onClick={() => void deliveriesQuery.refetch()}
+                >
+                  Thử lại
+                </Button>
+              </div>
+            ) : deliveries.length === 0 ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Không có lịch giao sắp tới đủ điều kiện đổi món.
+              </p>
+            ) : (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="swap-delivery">Ngày giao</Label>
+                  <Select
+                    value={selectedDeliveryId}
+                    onValueChange={(value) => {
+                      setSelectedDeliveryId(value);
+                      setSelectedSlotNumber("");
+                      setReplacementMealId("");
+                    }}
+                  >
+                    <SelectTrigger id="swap-delivery" className="min-h-11 w-full">
+                      <SelectValue placeholder="Chọn ngày giao" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {deliveries.map((delivery) => (
+                        <SelectItem key={delivery.id} value={delivery.id} className="min-h-11">
+                          {formatCalendarDate(delivery.delivery_date)}
+                          {delivery.delivery_time_slot ? ` · ${delivery.delivery_time_slot}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="swap-slot">Suất ăn</Label>
+                  <Select
+                    value={selectedSlotNumber}
+                    onValueChange={(value) => {
+                      setSelectedSlotNumber(value);
+                      setReplacementMealId("");
+                    }}
+                    disabled={!selectedDelivery || selectedDelivery.meals.length === 0}
+                  >
+                    <SelectTrigger id="swap-slot" className="min-h-11 w-full">
+                      <SelectValue placeholder="Chọn suất ăn" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectedDelivery?.meals.map((meal) => (
+                        <SelectItem
+                          key={meal.slot_number}
+                          value={String(meal.slot_number)}
+                          className="min-h-11"
+                        >
+                          Suất {meal.slot_number} · {meal.name}
+                          {meal.pending_swap ? " · Đang chờ xử lý" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {selectedSlot?.pending_swap ? (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Suất này đã có yêu cầu đổi sang {selectedSlot.pending_swap.replacement_name}
+                    đang chờ xác nhận.
+                  </p>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="swap-meal">Món thay thế</Label>
+                      {mealsQuery.isPending ? (
+                        <p role="status" className="text-sm text-muted-foreground">
+                          Đang tải món ăn…
+                        </p>
+                      ) : mealsQuery.isError ? (
+                        <div className="space-y-2">
+                          <p role="alert" className="text-sm text-destructive">
+                            Không thể tải món thay thế.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11"
+                            disabled={mealsQuery.isFetching}
+                            onClick={() => void mealsQuery.refetch()}
+                          >
+                            Thử lại
+                          </Button>
+                        </div>
+                      ) : (
+                        <Select
+                          value={replacementMealId}
+                          onValueChange={setReplacementMealId}
+                          disabled={!selectedSlot || replacementMeals.length === 0}
+                        >
+                          <SelectTrigger id="swap-meal" className="min-h-11 w-full">
+                            <SelectValue placeholder="Chọn món thay thế" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {replacementMeals.map((meal) => (
+                              <SelectItem key={meal.id} value={meal.id} className="min-h-11">
+                                {meal.name} · {planNumber.format(meal.calories)} kcal ·{" "}
+                                {planNumber.format(meal.protein_g)} g đạm
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                      {!mealsQuery.isPending &&
+                        !mealsQuery.isError &&
+                        selectedSlot &&
+                        replacementMeals.length === 0 && (
+                          <p className="text-sm text-muted-foreground">
+                            Hiện không có món thay thế khả dụng.
+                          </p>
+                        )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="swap-reason">Lý do (không bắt buộc)</Label>
+                      <Textarea
+                        id="swap-reason"
+                        rows={2}
+                        maxLength={500}
+                        value={swapReason}
+                        onChange={(event) => setSwapReason(event.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {swapMutation.isError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {mealSwapErrorMessage(swapMutation.error)}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={swapMutation.isPending}
+              onClick={() => setSwapSubscriptionId(null)}
+            >
+              Đóng
+            </Button>
+            {deliveries.length > 0 && !selectedSlot?.pending_swap && (
+              <Button
+                type="button"
+                className="min-h-11"
+                disabled={
+                  deliveriesQuery.isPending ||
+                  mealsQuery.isPending ||
+                  !selectedDeliveryId ||
+                  !selectedSlot ||
+                  !selectedSlotNumber ||
+                  !replacementMealId ||
+                  swapMutation.isPending
+                }
+                onClick={() => swapMutation.mutate()}
+              >
+                {swapMutation.isPending ? "Đang gửi…" : "Gửi yêu cầu"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

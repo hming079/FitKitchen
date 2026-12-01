@@ -58,8 +58,8 @@ const categoriesResult = result(categorySchema.array());
 const mealPath = (id: string) => `/meals/${encodeURIComponent(id)}`;
 
 export const menuApi = {
-  listMeals: (filters: MenuFilters, page: number, signal?: AbortSignal) =>
-    read(withQuery("/meals", { ...filters, page, page_size: 12 }), mealPage, signal),
+  listMeals: (filters: MenuFilters, page: number, signal?: AbortSignal, pageSize = 12) =>
+    read(withQuery("/meals", { ...filters, page, page_size: pageSize }), mealPage, signal),
   getMeal: (id: string, signal?: AbortSignal) => read(mealPath(id), mealResult, signal),
   listOptions: (id: string, signal?: AbortSignal) =>
     read(`${mealPath(id)}/customizations`, optionsResult, signal),

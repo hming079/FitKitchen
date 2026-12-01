@@ -133,17 +133,55 @@ function validatePlan(body, { partial = false } = {}) {
 
 function validateCheckout(body) {
     requireObject(body);
-    onlyKeys(body, ['plan_id', 'start_date', 'address_id', 'payment_method']);
+    onlyKeys(body, ['plan_id', 'start_date', 'address_id', 'payment_method', 'meal_ids', 'delivery_time_slot']);
     const paymentMethod = body.payment_method ?? 'COD';
     if (!PAYMENT_METHODS.includes(paymentMethod)) {
         throw invalid(`payment_method must be one of: ${PAYMENT_METHODS.join(', ')}`);
+    }
+    const mealIds = body.meal_ids === undefined ? [] : body.meal_ids;
+    if (!Array.isArray(mealIds) || mealIds.length > LIMITS.mealsPerDay) {
+        throw invalid(`meal_ids must be an array of at most ${LIMITS.mealsPerDay} meal ids`);
+    }
+    const normalizedMealIds = mealIds.map((id, index) => positiveId(id, `meal_ids[${index}]`));
+    const deliveryTimeSlot = body.delivery_time_slot ?? null;
+    if (deliveryTimeSlot !== null && ![
+        '11:00 - 12:00',
+        '12:00 - 13:00',
+        '17:00 - 18:00',
+        '18:00 - 19:00'
+    ].includes(deliveryTimeSlot)) {
+        throw invalid('delivery_time_slot is not supported');
     }
     return {
         plan_id: positiveId(body.plan_id, 'plan_id'),
         address_id: positiveId(body.address_id, 'address_id'),
         start_date: calendarDate(body.start_date, 'start_date'),
-        payment_method: paymentMethod
+        payment_method: paymentMethod,
+        meal_ids: normalizedMealIds,
+        delivery_time_slot: deliveryTimeSlot
     };
+}
+
+function validateMealSwap(body) {
+    requireObject(body);
+    onlyKeys(body, ['slot_number', 'replacement_meal_id', 'reason']);
+    return {
+        slot_number: integer(body.slot_number, 'slot_number', 1, LIMITS.mealsPerDay),
+        replacement_meal_id: positiveId(body.replacement_meal_id, 'replacement_meal_id'),
+        reason: body.reason === undefined ? null : text(body.reason, 'reason', 500)
+    };
+}
+
+function validatePause(body) {
+    requireObject(body);
+    onlyKeys(body, ['resume_date']);
+    return { resume_date: body.resume_date == null ? null : calendarDate(body.resume_date, 'resume_date') };
+}
+
+function validateCancel(body) {
+    requireObject(body);
+    onlyKeys(body, ['cancel_reason']);
+    return { cancel_reason: text(body.cancel_reason, 'cancel_reason', 500, { required: true }) };
 }
 
 function pageNumber(value, fallback, max) {
@@ -193,6 +231,9 @@ module.exports = {
     calendarDate,
     validatePlan,
     validateCheckout,
+    validateMealSwap,
+    validatePause,
+    validateCancel,
     parseAdminListQuery,
     validateSubscriptionUpdate
 };
