@@ -164,6 +164,16 @@ CREATE TABLE subscription_deliveries (
     UNIQUE (subscription_id, delivery_date)
 );
 
+-- Món ăn theo từng suất trong mỗi lần giao của gói thuê bao
+CREATE TABLE subscription_delivery_meals (
+    id BIGSERIAL PRIMARY KEY,
+    delivery_id BIGINT NOT NULL REFERENCES subscription_deliveries(id) ON DELETE CASCADE,
+    slot_number INTEGER NOT NULL CHECK (slot_number > 0),
+    meal_id BIGINT NOT NULL REFERENCES meals(id) ON DELETE RESTRICT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (delivery_id, slot_number)
+);
+
 -- Tùy chọn up-size/topping cho món ăn
 CREATE TABLE meal_customization_options (
     id BIGSERIAL PRIMARY KEY,
@@ -197,6 +207,7 @@ CREATE TABLE meal_swap_requests (
     delivery_id BIGINT NOT NULL REFERENCES subscription_deliveries(id) ON DELETE CASCADE,
     original_meal_id BIGINT NOT NULL REFERENCES meals(id) ON DELETE RESTRICT,
     replacement_meal_id BIGINT NOT NULL REFERENCES meals(id) ON DELETE RESTRICT,
+    slot_number INTEGER CHECK (slot_number IS NULL OR slot_number > 0),
     reason TEXT,
     status VARCHAR(50) DEFAULT 'PENDING',
     reviewed_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
@@ -246,6 +257,9 @@ CREATE INDEX idx_meal_customization_options_meal_id
 
 CREATE INDEX idx_meal_swap_requests_delivery_id
     ON meal_swap_requests(delivery_id);
+CREATE UNIQUE INDEX idx_meal_swap_requests_pending_slot
+    ON meal_swap_requests(delivery_id, slot_number)
+    WHERE status = 'PENDING' AND slot_number IS NOT NULL;
 
 CREATE INDEX idx_products_category
     ON products(category);

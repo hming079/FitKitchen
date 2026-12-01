@@ -56,7 +56,38 @@ END`;
 const subscriptionColumns = `s.id, p.id AS plan_id, p.name AS plan_name, p.duration_days, p.meals_per_day,
     to_char(s.start_date, 'YYYY-MM-DD') AS start_date, to_char(s.end_date, 'YYYY-MM-DD') AS end_date,
     s.status, ${phase} AS phase, s.payment_method, s.payment_status, s.total_amount, s.created_at,
-    a.recipient_name, a.phone AS address_phone, a.address_detail, ${issuedGifts}`;
+    a.recipient_name, a.phone AS address_phone, a.address_detail,
+    (SELECT sd.delivery_time_slot FROM subscription_deliveries sd
+     WHERE sd.subscription_id = s.id ORDER BY sd.delivery_date LIMIT 1) AS delivery_time_slot,
+    COALESCE((
+        SELECT json_agg(json_build_object(
+            'slot_number', sdm.slot_number,
+            'meal_id', m.id::text,
+            'name', m.name,
+            'calories', m.calories,
+            'protein_g', m.protein_g,
+            'carbs_g', m.carbs_g,
+            'fat_g', m.fat_g,
+            'pending_swap', (
+                SELECT json_build_object(
+                    'replacement_meal_id', replacement.id::text,
+                    'replacement_name', replacement.name
+                )
+                FROM meal_swap_requests swap
+                JOIN meals replacement ON replacement.id = swap.replacement_meal_id
+                WHERE swap.delivery_id = sd.id
+                  AND swap.slot_number = sdm.slot_number
+                  AND swap.status = 'PENDING'
+                ORDER BY swap.id DESC
+                LIMIT 1
+            )
+        ) ORDER BY sdm.slot_number)
+        FROM subscription_deliveries sd
+        JOIN subscription_delivery_meals sdm ON sdm.delivery_id = sd.id
+        JOIN meals m ON m.id = sdm.meal_id
+        WHERE sd.subscription_id = s.id AND sd.delivery_date = s.start_date
+    ), '[]'::json) AS meals,
+    ${issuedGifts}`;
 const subscriptionFrom = `user_subscriptions s
     JOIN subscription_plans p ON p.id = s.plan_id
     JOIN users u ON u.id = s.user_id
@@ -76,7 +107,9 @@ async function checkoutWindow(db = pool) {
 async function listPublicPlans() {
     const [plans, window] = await Promise.all([
         pool.query(`SELECT ${planColumns}, ${templateGifts} FROM subscription_plans p
-            WHERE p.is_active = TRUE ORDER BY p.duration_days, p.price, p.id`),
+            WHERE p.is_active = TRUE AND p.duration_days IN (7, 30)
+              AND p.name NOT ILIKE 'Admin demo%'
+            ORDER BY p.duration_days, p.price, p.id`),
         checkoutWindow()
     ]);
     return { data: plans.rows, checkout_window: window };
@@ -84,7 +117,8 @@ async function listPublicPlans() {
 
 async function findPublicPlan(id) {
     const { rows } = await pool.query(`SELECT ${planColumns}, ${templateGifts} FROM subscription_plans p
-        WHERE p.id = $1 AND p.is_active = TRUE`, [id]);
+        WHERE p.id = $1 AND p.is_active = TRUE AND p.duration_days IN (7, 30)
+          AND p.name NOT ILIKE 'Admin demo%'`, [id]);
     if (!rows[0]) throw httpError(404, 'PLAN_NOT_FOUND', 'This plan is not available');
     return { data: rows[0], checkout_window: await checkoutWindow() };
 }
@@ -100,20 +134,150 @@ async function listCustomerSubscriptions(userId) {
     return rows;
 }
 
+async function listCustomerDeliveries(userId, subscriptionId) {
+    const subscription = await pool.query(
+        'SELECT id FROM user_subscriptions WHERE id = $1 AND user_id = $2',
+        [subscriptionId, userId]
+    );
+    if (!subscription.rows[0]) {
+        throw httpError(404, 'SUBSCRIPTION_NOT_FOUND', 'Subscription not found');
+    }
+
+    const { rows } = await pool.query(
+        `SELECT sd.id::text AS id, to_char(sd.delivery_date, 'YYYY-MM-DD') AS delivery_date,
+                sd.delivery_time_slot, sd.status,
+                COALESCE((
+                    SELECT json_agg(json_build_object(
+                        'slot_number', sdm.slot_number,
+                        'meal_id', m.id::text,
+                        'name', m.name,
+                        'pending_swap', (
+                            SELECT json_build_object(
+                                'replacement_meal_id', replacement.id::text,
+                                'replacement_name', replacement.name
+                            )
+                            FROM meal_swap_requests swap
+                            JOIN meals replacement ON replacement.id = swap.replacement_meal_id
+                            WHERE swap.delivery_id = sd.id
+                              AND swap.slot_number = sdm.slot_number
+                              AND swap.status = 'PENDING'
+                            ORDER BY swap.id DESC
+                            LIMIT 1
+                        )
+                    ) ORDER BY sdm.slot_number)
+                    FROM subscription_delivery_meals sdm
+                    JOIN meals m ON m.id = sdm.meal_id
+                    WHERE sdm.delivery_id = sd.id
+                ), '[]'::json) AS meals
+         FROM subscription_deliveries sd
+         JOIN user_subscriptions s ON s.id = sd.subscription_id
+         WHERE s.id = $1 AND s.user_id = $2 AND s.status = ANY($3::text[])
+           AND sd.delivery_date >= ${TODAY} AND sd.status = 'SCHEDULED'
+         ORDER BY sd.delivery_date, sd.id
+         LIMIT 30`,
+        [subscriptionId, userId, OPEN_STATUSES]
+    );
+    return rows;
+}
+
+async function requestMealSwap(userId, subscriptionId, deliveryId, {
+    slot_number, replacement_meal_id, reason
+}) {
+    return transaction(async client => {
+        const delivery = (await client.query(
+            `SELECT sd.id, sd.delivery_date, s.status AS subscription_status
+             FROM subscription_deliveries sd
+             JOIN user_subscriptions s ON s.id = sd.subscription_id
+             WHERE sd.id = $1 AND s.id = $2 AND s.user_id = $3
+               AND sd.delivery_date >= ${TODAY} AND sd.status = 'SCHEDULED'
+               AND s.status = ANY($4::text[])
+             FOR UPDATE OF sd, s`,
+            [deliveryId, subscriptionId, userId, OPEN_STATUSES]
+        )).rows[0];
+        if (!delivery) {
+            throw httpError(404, 'DELIVERY_NOT_AVAILABLE', 'This delivery is not available for changes');
+        }
+
+        const current = (await client.query(
+            `SELECT sdm.meal_id, m.name
+             FROM subscription_delivery_meals sdm
+             JOIN meals m ON m.id = sdm.meal_id
+             WHERE sdm.delivery_id = $1 AND sdm.slot_number = $2
+             FOR UPDATE OF sdm`,
+            [deliveryId, slot_number]
+        )).rows[0];
+        if (!current) {
+            throw httpError(404, 'MEAL_SLOT_NOT_FOUND', 'This meal slot does not exist');
+        }
+        if (String(current.meal_id) === replacement_meal_id) {
+            throw httpError(400, 'SAME_MEAL', 'Choose a different replacement meal');
+        }
+
+        const replacement = (await client.query(
+            'SELECT id, name FROM meals WHERE id = $1 AND is_available = TRUE FOR SHARE',
+            [replacement_meal_id]
+        )).rows[0];
+        if (!replacement) {
+            throw httpError(409, 'MEAL_UNAVAILABLE', 'The replacement meal is no longer available');
+        }
+
+        const pending = await client.query(
+            `SELECT id FROM meal_swap_requests
+             WHERE delivery_id = $1 AND slot_number = $2 AND status = 'PENDING'`,
+            [deliveryId, slot_number]
+        );
+        if (pending.rowCount) {
+            throw httpError(409, 'SWAP_ALREADY_PENDING', 'A meal swap is already pending for this slot');
+        }
+
+        const { rows } = await client.query(
+            `INSERT INTO meal_swap_requests
+                (subscription_id, delivery_id, original_meal_id, replacement_meal_id, slot_number, reason, status)
+             VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
+             RETURNING id::text AS id`,
+            [subscriptionId, deliveryId, current.meal_id, replacement.id, slot_number, reason]
+        );
+        return {
+            ...rows[0],
+            delivery_date: delivery.delivery_date,
+            slot_number,
+            status: 'PENDING',
+            original_meal_name: current.name,
+            replacement_meal_name: replacement.name
+        };
+    });
+}
+
 function displayDate(value) {
     const [year, month, day] = value.split('-');
     return `${day}/${month}/${year}`;
 }
 
-async function checkout(userId, { plan_id, address_id, start_date, payment_method }) {
+async function checkout(userId, {
+    plan_id, address_id, start_date, payment_method, meal_ids = [], delivery_time_slot = null
+}) {
     return transaction(async client => {
         // Serialize checkouts per customer so two requests cannot both pass the overlap check.
         await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
         const plan = (await client.query(
-            'SELECT id, name, duration_days, price FROM subscription_plans WHERE id = $1 AND is_active = TRUE FOR SHARE',
+            "SELECT id, name, duration_days, price FROM subscription_plans WHERE id = $1 AND is_active = TRUE AND duration_days IN (7, 30) AND name NOT ILIKE 'Admin demo%' FOR SHARE",
             [plan_id]
         )).rows[0];
         if (!plan) throw httpError(404, 'PLAN_NOT_FOUND', 'This plan is no longer available');
+
+        if (meal_ids.length && meal_ids.length !== plan.meals_per_day) {
+            throw httpError(400, 'INVALID_MEAL_SELECTION',
+                `Choose exactly ${plan.meals_per_day} meals for this plan`);
+        }
+        if (meal_ids.length) {
+            const selectedMeals = await client.query(
+                'SELECT id FROM meals WHERE is_available = TRUE AND id = ANY($1::bigint[]) FOR SHARE',
+                [meal_ids]
+            );
+            if (selectedMeals.rowCount !== new Set(meal_ids).size) {
+                throw httpError(409, 'MEAL_UNAVAILABLE', 'One or more selected meals are no longer available');
+            }
+        }
 
         const address = await client.query('SELECT id FROM user_addresses WHERE id = $1 AND user_id = $2', [address_id, userId]);
         if (!address.rows[0]) throw httpError(400, 'ADDRESS_NOT_FOUND', 'Choose one of your saved delivery addresses');
@@ -154,6 +318,28 @@ async function checkout(userId, { plan_id, address_id, start_date, payment_metho
             [userId, plan.id, address_id, start_date, dates.end_date, payment_method, plan.price]
         );
         const subscriptionId = created.rows[0].id;
+        await client.query(
+            `INSERT INTO subscription_deliveries
+                (subscription_id, address_id, delivery_date, delivery_time_slot, status)
+             SELECT $1, $2, $3::date + days.day_offset, $4, 'SCHEDULED'
+             FROM generate_series(0, $5::int - 1) AS days(day_offset)
+             RETURNING id`,
+            [subscriptionId, address_id, start_date, delivery_time_slot, plan.duration_days]
+        );
+        if (meal_ids.length) {
+            await client.query(
+                `INSERT INTO subscription_delivery_meals (delivery_id, slot_number, meal_id)
+                 SELECT delivery.id, selected.slot_number, selected.meal_id
+                 FROM subscription_deliveries delivery
+                 CROSS JOIN unnest($2::int[], $3::bigint[]) AS selected(slot_number, meal_id)
+                 WHERE delivery.subscription_id = $1`,
+                [
+                    subscriptionId,
+                    meal_ids.map((_, index) => index + 1),
+                    meal_ids
+                ]
+            );
+        }
         await client.query(
             `INSERT INTO subscription_gifts (subscription_id, product_id, gift_name, description, quantity, status)
              SELECT $1, product_id, gift_name, description, quantity, 'PENDING'
@@ -320,6 +506,8 @@ module.exports = {
     listPublicPlans,
     findPublicPlan,
     listCustomerSubscriptions,
+    listCustomerDeliveries,
+    requestMealSwap,
     checkout,
     listAdminPlans,
     findAdminPlan,

@@ -63,6 +63,58 @@ export const subscriptionPhaseSchema = z.enum([
 ]);
 export type SubscriptionPhase = z.infer<typeof subscriptionPhaseSchema>;
 
+const deliveryTimeSlotSchema = z.enum([
+  "11:00 - 12:00",
+  "12:00 - 13:00",
+  "17:00 - 18:00",
+  "18:00 - 19:00",
+]);
+const scheduledMealSchema = z.object({
+  slot_number: z.number().int().positive(),
+  meal_id: id,
+  name: z.string(),
+  calories: amount,
+  protein_g: amount,
+  carbs_g: amount,
+  fat_g: amount,
+  pending_swap: z
+    .object({
+      replacement_meal_id: id,
+      replacement_name: z.string(),
+    })
+    .nullable()
+    .optional(),
+});
+const customerDeliverySchema = z.object({
+  id,
+  delivery_date: calendarDate,
+  delivery_time_slot: nullableText,
+  status: z.string(),
+  meals: z.array(
+    z.object({
+      slot_number: z.number().int().positive(),
+      meal_id: id,
+      name: z.string(),
+      pending_swap: z
+        .object({
+          replacement_meal_id: id,
+          replacement_name: z.string(),
+        })
+        .nullable(),
+    }),
+  ),
+});
+const mealSwapResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({
+    id,
+    delivery_date: calendarDate,
+    slot_number: z.number().int().positive(),
+    status: z.literal("PENDING"),
+    original_meal_name: z.string(),
+    replacement_meal_name: z.string(),
+  }),
+});
 export const customerSubscriptionSchema = z.object({
   id,
   plan_id: id,
@@ -81,6 +133,8 @@ export const customerSubscriptionSchema = z.object({
   address_phone: nullableText,
   address_detail: nullableText,
   gifts: z.array(subscriptionGiftSchema),
+  delivery_time_slot: nullableText.optional(),
+  meals: z.array(scheduledMealSchema).optional(),
 });
 export type CustomerSubscription = z.infer<typeof customerSubscriptionSchema>;
 
@@ -137,6 +191,10 @@ const publicPlanResponseSchema = z.object({
 const customerSubscriptionsResponseSchema = z.object({
   success: z.literal(true),
   data: z.array(customerSubscriptionSchema),
+});
+const customerDeliveriesResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.array(customerDeliverySchema),
 });
 
 const checkoutResponseSchema = z.object({
@@ -218,18 +276,18 @@ export function validateStartDateInWindow(
   >[] = [],
 ): { valid: boolean; endDate: string | null; error: string | null } {
   if (!startDate) {
-    return { valid: false, endDate: null, error: "Choose a start date." };
+    return { valid: false, endDate: null, error: "Chọn ngày bắt đầu." };
   }
   const endDate = computeEndDate(startDate, durationDays);
   if (!endDate) {
-    return { valid: false, endDate: null, error: "Enter a valid calendar date (YYYY-MM-DD)." };
+    return { valid: false, endDate: null, error: "Nhập ngày hợp lệ (YYYY-MM-DD)." };
   }
   if (window) {
     if (startDate < window.earliest_start_date || startDate > window.latest_start_date) {
       return {
         valid: false,
         endDate,
-        error: `Start date must be between ${formatCalendarDate(window.earliest_start_date)} and ${formatCalendarDate(window.latest_start_date)}.`,
+        error: `Ngày bắt đầu phải từ ${formatCalendarDate(window.earliest_start_date)} đến ${formatCalendarDate(window.latest_start_date)}.`,
       };
     }
   }
@@ -243,7 +301,7 @@ export function validateStartDateInWindow(
     return {
       valid: false,
       endDate,
-      error: `Your plan “${overlap.plan_name}” already covers ${formatCalendarDate(overlap.start_date)}–${formatCalendarDate(overlap.end_date)}. Choose a start date after ${formatCalendarDate(overlap.end_date)}.`,
+      error: `Gói “${overlap.plan_name}” đã có lịch từ ${formatCalendarDate(overlap.start_date)} đến ${formatCalendarDate(overlap.end_date)}. Chọn ngày bắt đầu sau ${formatCalendarDate(overlap.end_date)}.`,
     };
   }
   return { valid: true, endDate, error: null };
@@ -260,11 +318,29 @@ export const subscriptionApi = {
     ),
   listMySubscriptions: (signal?: AbortSignal) =>
     requestApi("/subscriptions/me", customerSubscriptionsResponseSchema, signal ? { signal } : {}),
+  listMyDeliveries: (subscriptionId: string, signal?: AbortSignal) =>
+    requestApi(
+      `/subscriptions/${encodeURIComponent(subscriptionId)}/deliveries`,
+      customerDeliveriesResponseSchema,
+      signal ? { signal } : {},
+    ),
+  requestMealSwap: (
+    subscriptionId: string,
+    deliveryId: string,
+    input: { slot_number: number; replacement_meal_id: string; reason: string },
+  ) =>
+    requestApi(
+      `/subscriptions/${encodeURIComponent(subscriptionId)}/deliveries/${encodeURIComponent(deliveryId)}/meal-swaps`,
+      mealSwapResponseSchema,
+      { method: "POST", body: JSON.stringify(input) },
+    ),
   checkout: (payload: {
     plan_id: string;
     address_id: string;
     start_date: string;
     payment_method?: "COD";
+    meal_ids?: string[];
+    delivery_time_slot?: z.infer<typeof deliveryTimeSlotSchema> | null;
   }) =>
     requestApi("/subscriptions/checkout", checkoutResponseSchema, {
       method: "POST",

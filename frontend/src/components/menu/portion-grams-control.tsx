@@ -10,17 +10,35 @@ export function PortionGramsControl({
   onChange,
   disabled = false,
   onValidityChange,
+  language = "en",
 }: {
   value: number;
   onChange: (value: number) => void;
   disabled?: boolean;
   onValidityChange?: (valid: boolean) => void;
+  language?: "en" | "vi";
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const [inputValue, setInputValue] = useState(String(value));
   const [valid, setValid] = useState(true);
+  const copy =
+    language === "vi"
+      ? {
+          label: "Khẩu phần thêm (g)",
+          decrease: "Giảm khẩu phần thêm",
+          increase: "Tăng khẩu phần thêm",
+          hint: `Có thể thêm tối đa ${MAX_EXTRA_GRAMS} g, mỗi bước ${EXTRA_GRAMS_STEP} g.`,
+          error: `Nhập bội số của ${EXTRA_GRAMS_STEP} từ 0 đến ${MAX_EXTRA_GRAMS} g.`,
+        }
+      : {
+          label: "Extra portion (g)",
+          decrease: `Decrease extra portion by ${EXTRA_GRAMS_STEP} grams`,
+          increase: `Increase extra portion by ${EXTRA_GRAMS_STEP} grams`,
+          hint: `Add up to ${MAX_EXTRA_GRAMS} g in ${EXTRA_GRAMS_STEP} g steps.`,
+          error: `Enter a multiple of ${EXTRA_GRAMS_STEP} from 0 to ${MAX_EXTRA_GRAMS} g.`,
+        };
 
   useEffect(() => {
     setInputValue(String(value));
@@ -53,7 +71,7 @@ export function PortionGramsControl({
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>Extra portion (g)</Label>
+      <Label htmlFor={id}>{copy.label}</Label>
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -61,7 +79,7 @@ export function PortionGramsControl({
           size="icon"
           className="size-11 shrink-0"
           disabled={disabled || value <= 0}
-          aria-label={`Decrease extra portion by ${EXTRA_GRAMS_STEP} grams`}
+          aria-label={language === "vi" ? `${copy.decrease} ${EXTRA_GRAMS_STEP} g` : copy.decrease}
           onClick={() => stepBy(-EXTRA_GRAMS_STEP)}
         >
           <Minus aria-hidden />
@@ -85,18 +103,18 @@ export function PortionGramsControl({
           size="icon"
           className="size-11 shrink-0"
           disabled={disabled || value >= MAX_EXTRA_GRAMS}
-          aria-label={`Increase extra portion by ${EXTRA_GRAMS_STEP} grams`}
+          aria-label={language === "vi" ? `${copy.increase} ${EXTRA_GRAMS_STEP} g` : copy.increase}
           onClick={() => stepBy(EXTRA_GRAMS_STEP)}
         >
           <Plus aria-hidden />
         </Button>
       </div>
       <p id={hintId} className="text-sm text-muted-foreground">
-        Add up to {MAX_EXTRA_GRAMS} g in {EXTRA_GRAMS_STEP} g steps.
+        {copy.hint}
       </p>
       {!valid && (
         <p id={errorId} role="alert" className="text-sm text-destructive">
-          Enter a multiple of {EXTRA_GRAMS_STEP} from 0 to {MAX_EXTRA_GRAMS} g.
+          {copy.error}
         </p>
       )}
     </div>

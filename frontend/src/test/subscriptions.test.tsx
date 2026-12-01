@@ -101,6 +101,11 @@ function renderWithQuery(node: React.ReactNode) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
+function choose(select: HTMLElement, name: RegExp) {
+  fireEvent.keyDown(select, { key: "Enter" });
+  fireEvent.click(screen.getByRole("option", { name }));
+}
+
 describe("Subscription start/end date validation", () => {
   it("computes inclusive end dates across month boundaries without timezone drift", () => {
     expect(computeEndDate("2026-11-22", 7)).toBe("2026-11-28");
@@ -124,7 +129,7 @@ describe("Subscription start/end date validation", () => {
     // Overlaps existing active subscription (2026-11-22..2026-11-28 overlaps 2026-11-25..2026-12-01)
     const overlapCheck = validateStartDateInWindow("2026-11-22", 7, checkoutWindow, existing);
     expect(overlapCheck.valid).toBe(false);
-    expect(overlapCheck.error).toMatch(/already covers 25\/11\/2026–01\/12\/2026/);
+    expect(overlapCheck.error).toMatch(/đã có lịch từ 25\/11\/2026 đến 01\/12\/2026/);
 
     // Starts after existing plan ends
     const validCheck = validateStartDateInWindow("2026-12-02", 7, checkoutWindow, existing);
@@ -161,6 +166,46 @@ describe("Customer SubscriptionPlans and checkout", () => {
               role: "CUSTOMER",
               is_locked: false,
             },
+          });
+        }
+        if (url.pathname === "/api/meals") {
+          return json({
+            success: true,
+            data: [
+              {
+                id: "1",
+                category_id: null,
+                name: "Gà áp chảo",
+                description: null,
+                image_url: null,
+                price: 65000,
+                calories: 450,
+                protein_g: 40,
+                carbs_g: 45,
+                fat_g: 10,
+                meal_type: "SINGLE",
+                goal_type: "MAINTAIN",
+                allergen_info: null,
+                is_available: true,
+              },
+              {
+                id: "2",
+                category_id: null,
+                name: "Cá hồi nướng",
+                description: null,
+                image_url: null,
+                price: 75000,
+                calories: 500,
+                protein_g: 35,
+                carbs_g: 40,
+                fat_g: 20,
+                meal_type: "SINGLE",
+                goal_type: "MAINTAIN",
+                allergen_info: null,
+                is_available: true,
+              },
+            ],
+            pagination: { page: 1, page_size: 100, total: 2, total_pages: 1 },
           });
         }
         if (url.pathname === "/api/users/2/addresses") {
@@ -245,26 +290,31 @@ describe("Customer SubscriptionPlans and checkout", () => {
     // Select 7-day plan and inspect gifts
     fireEvent.click(screen.getByRole("button", { name: /Gói Eat Clean 7 ngày/i }));
     expect(screen.getAllByText(/Tặng 2 thanh protein hạt điều/i).length).toBeGreaterThan(0);
+    const planButton = screen.getByRole("button", { name: /Đăng ký gói này/i });
+    choose(await screen.findByLabelText("Suất 1 · Đổi món"), /Gà áp chảo/);
+    expect(planButton).toBeDisabled();
+    choose(screen.getByLabelText("Suất 2 · Đổi món"), /Cá hồi nướng/);
+    await waitFor(() => expect(planButton).toBeEnabled());
 
     // Open checkout dialog
-    fireEvent.click(screen.getByRole("button", { name: /Register this plan/i }));
+    fireEvent.click(planButton);
     const dialog = await screen.findByRole("dialog");
 
     // Default start date (2026-11-22) overlaps existing active subscription (2026-11-22..2026-11-28)
     expect(
-      await within(dialog).findByText(/already covers 22\/11\/2026–28\/11\/2026/i),
+      await within(dialog).findByText(/đã có lịch từ 22\/11\/2026 đến 28\/11\/2026/i),
     ).toBeInTheDocument();
 
     const submitButton = await within(dialog).findByRole("button", {
-      name: /Confirm subscription/i,
+      name: /Xác nhận đăng ký/i,
     });
     expect(submitButton).toBeDisabled();
 
     // Change start date to 2026-11-30 (after overlap)
-    fireEvent.change(within(dialog).getByLabelText("Start date"), {
+    fireEvent.change(within(dialog).getByLabelText("Ngày bắt đầu"), {
       target: { value: "2026-11-30" },
     });
-    expect(within(dialog).getByText("06/12/2026 (7 days)")).toBeInTheDocument();
+    expect(within(dialog).getByText("06/12/2026")).toBeInTheDocument();
     await waitFor(() => expect(submitButton).toBeEnabled());
 
     fireEvent.click(submitButton);
@@ -275,10 +325,12 @@ describe("Customer SubscriptionPlans and checkout", () => {
           address_id: "5",
           start_date: "2026-11-30",
           payment_method: "COD",
+          meal_ids: ["1", "2"],
+          delivery_time_slot: "11:00 - 12:00",
         },
       ]),
     );
-    expect(await screen.findByText(/Subscription registered:/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã đăng ký gói/)).toBeInTheDocument();
   });
 });
 
