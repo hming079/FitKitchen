@@ -432,6 +432,25 @@ it("adds a menu meal with its selected extra grams", async () => {
   expect(addItem).toHaveBeenCalledWith(meal.id, [], 100);
 });
 
+it("keeps menu portion controls within the 0-to-500 gram range", async () => {
+  mockFetch(() => page([meal]));
+  await show();
+  const card = within(await menu().findByRole("article"));
+  const decrease = card.getByRole("button", { name: "Decrease extra portion by 50 grams" });
+  const increase = card.getByRole("button", { name: "Increase extra portion by 50 grams" });
+  const grams = card.getByRole("spinbutton", { name: "Extra portion (g)" });
+
+  expect(decrease).toBeDisabled();
+  fireEvent.click(increase);
+  expect(grams).toHaveValue(50);
+  fireEvent.click(decrease);
+  expect(grams).toHaveValue(0);
+
+  fireEvent.change(grams, { target: { value: "500" } });
+  expect(increase).toBeDisabled();
+  expect(card.queryByRole("alert")).toBeNull();
+});
+
 it("blocks adding a menu meal while manually entered grams are invalid", async () => {
   setAccessToken("customer-token");
   const addItem = vi.spyOn(useCartStore.getState(), "addItem").mockResolvedValue(true);
