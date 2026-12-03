@@ -1,3 +1,4 @@
+-- Suffix avoids a filename collision with the parallel 007_promotions migration.
 BEGIN;
 
 ALTER TABLE cart_items
