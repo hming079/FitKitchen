@@ -9,7 +9,7 @@ import type { Session } from "@/lib/admin-api";
 export const Route = createFileRoute("/account")({
   head: () => ({
     meta: [
-      { title: "Your Account | FitFuel Kitchen" },
+      { title: "Your Account | Fit Kitchen" },
       { name: "robots", content: "noindex, nofollow, noarchive" },
     ],
   }),

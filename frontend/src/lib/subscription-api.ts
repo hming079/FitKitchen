@@ -74,10 +74,16 @@ const scheduledMealSchema = z.object({
   slot_number: z.number().int().positive(),
   meal_id: id,
   name: z.string(),
+  unit_price: amount.optional(),
   calories: amount,
   protein_g: amount,
   carbs_g: amount,
   fat_g: amount,
+  customizations: z.array(z.object({
+    option_id: id, name: z.string(), price_adjustment: amount,
+    calories_adjustment: amount, protein_g_adjustment: amount,
+    carbs_g_adjustment: amount, fat_g_adjustment: amount,
+  })).optional(),
   pending_swap: z
     .object({
       replacement_meal_id: id,
@@ -98,6 +104,16 @@ const customerDeliverySchema = z.object({
       slot_number: z.number().int().positive(),
       meal_id: id,
       name: z.string(),
+      unit_price: amount.optional(),
+      calories: amount.optional(),
+      protein_g: amount.optional(),
+      carbs_g: amount.optional(),
+      fat_g: amount.optional(),
+      customizations: z.array(z.object({
+        option_id: id, name: z.string(), price_adjustment: amount,
+        calories_adjustment: amount, protein_g_adjustment: amount,
+        carbs_g_adjustment: amount, fat_g_adjustment: amount,
+      })).optional(),
       pending_swap: z
         .object({
           replacement_meal_id: id,
@@ -380,6 +396,7 @@ export const subscriptionApi = {
     payment_method?: "COD";
     meal_ids?: string[];
     day_meals?: string[][];
+    day_meal_options?: string[][][];
     delivery_time_slot?: z.infer<typeof deliveryTimeSlotSchema> | null;
   }) =>
     requestApi("/subscriptions/checkout", checkoutResponseSchema, {

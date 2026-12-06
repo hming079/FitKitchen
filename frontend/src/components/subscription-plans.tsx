@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { ACCESS_TOKEN_KEY, api, ApiError, sessionSchema } from "@/lib/admin-api";
 import { vnd } from "@/components/admin/catalog/catalog-data";
-import type { Meal } from "@/lib/catalog-api";
+import { catalogApi, type Meal, type MealOption } from "@/lib/catalog-api";
 import { menuApi } from "@/lib/menu-api";
 import { nutritionApi, type NutritionData } from "@/lib/nutrition-api";
 import {
@@ -175,6 +175,8 @@ function SubscriptionCheckoutDialog({
   selectedMeals,
   dayMeals,
   daySchedule,
+  dayMealOptions,
+  estimatedTotalPrice,
   onClose,
   onSuccess,
 }: {
@@ -185,6 +187,8 @@ function SubscriptionCheckoutDialog({
   selectedMeals: Meal[];
   dayMeals?: string[][];
   daySchedule?: Meal[][];
+  dayMealOptions?: string[][][];
+  estimatedTotalPrice: number;
   onClose: () => void;
   onSuccess: (created: CustomerSubscription) => void;
 }) {
@@ -273,6 +277,7 @@ function SubscriptionCheckoutDialog({
         start_date: startDate,
         payment_method: "COD",
         ...(dayMeals ? { day_meals: dayMeals } : { meal_ids: selectedMeals.map(({ id }) => id) }),
+        ...(dayMealOptions ? { day_meal_options: dayMealOptions } : {}),
         delivery_time_slot: deliveryTimeSlot,
       }),
     onSuccess: async (res) => {
@@ -331,7 +336,7 @@ function SubscriptionCheckoutDialog({
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Giá gói</p>
-              <p className="mt-0.5 font-semibold tabular-nums">{vnd.format(plan.price)}</p>
+              <p className="mt-0.5 font-semibold tabular-nums">{vnd.format(estimatedTotalPrice)}</p>
             </div>
           </div>
 
@@ -606,7 +611,7 @@ function SubscriptionCheckoutDialog({
             >
               {checkoutMutation.isPending
                 ? "Đang gửi…"
-                : `Xác nhận đăng ký · ${vnd.format(plan.price)}`}
+                : `Xác nhận đăng ký · ${vnd.format(estimatedTotalPrice)}`}
             </Button>
           )}
         </DialogFooter>
@@ -620,6 +625,8 @@ export function SubscriptionPlans() {
   const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
   const [recentSubscription, setRecentSubscription] = useState<CustomerSubscription | null>(null);
   const [selectedMealIds, setSelectedMealIds] = useState<string[]>([]);
+  const [dayMealOptionIds, setDayMealOptionIds] = useState<string[][][]>([]);
+  const [mealAllocation, setMealAllocation] = useState<Record<string, number[]>>({});
   const [selectionMode, setSelectionMode] = useState<"quick" | "daily">("quick");
   const [dayMealIds, setDayMealIds] = useState<string[][]>([]);
   const [sampleDay, setSampleDay] = useState(0);
@@ -660,6 +667,13 @@ export function SubscriptionPlans() {
   const plans = plansQuery.data?.data ?? emptyPlans;
   const nutrition = nutritionQuery.data?.data ?? null;
   const checkoutWindow = plansQuery.data?.checkout_window ?? defaultCheckoutWindow();
+  const recommendThreeMeals = Boolean(
+    nutrition &&
+      (nutrition.targets.target_calories >= 1900 ||
+        (nutrition.intake !== null &&
+          (nutrition.intake.calories < nutrition.targets.target_calories * 0.65 ||
+            nutrition.intake.carbs_g < nutrition.targets.macros.carbs_g * 0.65))),
+  );
 
   useEffect(() => {
     if (plans.length === 0) return;
@@ -674,11 +688,33 @@ export function SubscriptionPlans() {
 
   useEffect(() => {
     if (!nutrition || hasUserSelectedPlan) return;
-    const preferred = plans.find((plan) => planMatchesGoal(plan, nutrition.goal_type));
+    const hasStrongIntakeDeficit = Boolean(
+      nutrition.intake &&
+        (nutrition.intake.calories < nutrition.targets.target_calories * 0.65 ||
+          nutrition.intake.carbs_g < nutrition.targets.macros.carbs_g * 0.65),
+    );
+    const preferredMealCount =
+      nutrition.targets.target_calories >= 1900 ||
+      hasStrongIntakeDeficit
+        ? 3
+        : 2;
+    const preferredGoalPlans = plans.filter((plan) => planMatchesGoal(plan, nutrition.goal_type));
+    const preferred =
+      preferredGoalPlans.find((plan) => plan.meals_per_day === preferredMealCount) ??
+      plans.find((plan) => plan.meals_per_day === preferredMealCount) ??
+      preferredGoalPlans[0] ??
+      plans[0];
     if (preferred && selectedPlanId !== preferred.id) setSelectedPlanId(preferred.id);
   }, [plans, nutrition, hasUserSelectedPlan, selectedPlanId]);
 
   const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0] ?? null;
+  const sameDurationPlans = activePlan
+    ? plans.filter(
+        (plan) =>
+          plan.duration_days === activePlan.duration_days &&
+          (plan.meals_per_day === 2 || plan.meals_per_day === 3),
+      )
+    : [];
   const mealsQuery = useQuery({
     queryKey: ["public", "subscription-meals"],
     queryFn: ({ signal }) => menuApi.listMeals({}, 1, signal, 100),
@@ -686,6 +722,70 @@ export function SubscriptionPlans() {
     retry: false,
   });
   const availableMeals = mealsQuery.data?.data ?? emptyMeals;
+  const currentScheduleIds = activePlan
+    ? selectionMode === "daily"
+      ? dayMealIds
+      : Array.from({ length: activePlan.duration_days }, () => selectedMealIds)
+    : [];
+  const currentScheduleOptions = activePlan
+    ? selectionMode === "daily"
+      ? dayMealOptionIds
+      : Array.from({ length: activePlan.duration_days }, () => dayMealOptionIds[0] ?? [])
+    : [];
+  const selectedScheduleMealIds = [...new Set(currentScheduleIds.flat().filter(Boolean))];
+  const allOptionQueries = useQueries({
+    queries: selectedScheduleMealIds.map((mealId) => ({
+      queryKey: ["public", "meal-options", mealId],
+      queryFn: ({ signal }: { signal: AbortSignal }) => catalogApi.listPublicOptions(mealId, signal),
+      enabled: Boolean(mealId),
+      retry: false,
+    })),
+  });
+  const allOptionsByMeal = new Map(selectedScheduleMealIds.map((mealId, index) => [
+    mealId,
+    allOptionQueries[index]?.data?.data ?? [],
+  ]));
+  const preparedDaySchedule = currentScheduleIds.map((day, dayIndex) =>
+    day.map((mealId, slotIndex) => {
+      const meal = availableMeals.find((item) => item.id === mealId);
+      if (!meal) return null;
+      const selectedOptions = (currentScheduleOptions[dayIndex]?.[slotIndex] ?? [])
+        .map((id) => allOptionsByMeal.get(mealId)?.find((option) => option.id === id))
+        .filter((option): option is MealOption => Boolean(option));
+      const adjustments = selectedOptions.reduce((sum, option) => ({
+        price: sum.price + option.price_adjustment,
+        calories: sum.calories + option.calories_adjustment,
+        protein_g: sum.protein_g + option.protein_g_adjustment,
+        carbs_g: sum.carbs_g + option.carbs_g_adjustment,
+        fat_g: sum.fat_g + option.fat_g_adjustment,
+      }), { price: 0, calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+      return {
+        ...meal,
+        price: Math.max(0, meal.price + adjustments.price),
+        calories: Math.max(0, meal.calories + adjustments.calories),
+        protein_g: Math.max(0, meal.protein_g + adjustments.protein_g),
+        carbs_g: Math.max(0, meal.carbs_g + adjustments.carbs_g),
+        fat_g: Math.max(0, meal.fat_g + adjustments.fat_g),
+        customizations: selectedOptions.map((option) => ({
+          option_id: option.id,
+          name: option.name,
+          price_adjustment: option.price_adjustment,
+          calories_adjustment: option.calories_adjustment,
+          protein_g_adjustment: option.protein_g_adjustment,
+          carbs_g_adjustment: option.carbs_g_adjustment,
+          fat_g_adjustment: option.fat_g_adjustment,
+        })),
+        slot_number: slotIndex + 1,
+      };
+    }).filter((meal): meal is NonNullable<typeof meal> => Boolean(meal)),
+  );
+  const customizationSurcharge = currentScheduleOptions.flat(2).reduce((sum, optionId) => {
+    for (const options of allOptionsByMeal.values()) {
+      const option = options.find((item) => item.id === optionId);
+      if (option) return sum + option.price_adjustment;
+    }
+    return sum;
+  }, 0);
 
   useEffect(() => {
     if (!plansQuery.data || startDate) return;
@@ -717,6 +817,11 @@ export function SubscriptionPlans() {
         ),
       ),
     );
+    setDayMealOptionIds((current) =>
+      Array.from({ length: activePlan.duration_days }, (_, day) =>
+        Array.from({ length: activePlan.meals_per_day }, (_, slot) => current[day]?.[slot] ?? []),
+      ),
+    );
     setSampleDay((day) => Math.min(day, activePlan.duration_days - 1));
   }, [activePlan, selectedMealIds]);
 
@@ -725,16 +830,14 @@ export function SubscriptionPlans() {
     .filter((meal): meal is Meal => Boolean(meal));
   const nutritionMeals =
     selectionMode === "daily"
-      ? (dayMealIds[sampleDay] ?? [])
-          .map((id) => availableMeals.find((meal) => meal.id === id))
-          .filter((meal): meal is Meal => Boolean(meal))
-      : selectedMeals;
+      ? (preparedDaySchedule[sampleDay] ?? [])
+      : (preparedDaySchedule[0] ?? []);
   const hasCompleteSelection = Boolean(
     activePlan &&
     (selectionMode === "quick"
       ? selectedMeals.length === activePlan.meals_per_day
       : dayMealIds.length === activePlan.duration_days &&
-        dayMealIds.every((day) => day.every(Boolean))),
+      dayMealIds.every((day) => day.every(Boolean))),
   );
   const dailyMealTotals = nutritionMeals.reduce(
     (total, meal) => ({
@@ -747,31 +850,31 @@ export function SubscriptionPlans() {
   );
   const goalComparisons = nutrition
     ? [
-        {
-          label: "Năng lượng",
-          value: dailyMealTotals.calories,
-          target: nutrition.targets.target_calories,
-          unit: "kcal",
-        },
-        {
-          label: "Đạm",
-          value: dailyMealTotals.protein_g,
-          target: nutrition.targets.macros.protein_g,
-          unit: "g",
-        },
-        {
-          label: "Tinh bột",
-          value: dailyMealTotals.carbs_g,
-          target: nutrition.targets.macros.carbs_g,
-          unit: "g",
-        },
-        {
-          label: "Chất béo",
-          value: dailyMealTotals.fat_g,
-          target: nutrition.targets.macros.fat_g,
-          unit: "g",
-        },
-      ]
+      {
+        label: "Năng lượng",
+        value: dailyMealTotals.calories,
+        target: nutrition.targets.target_calories,
+        unit: "kcal",
+      },
+      {
+        label: "Đạm",
+        value: dailyMealTotals.protein_g,
+        target: nutrition.targets.macros.protein_g,
+        unit: "g",
+      },
+      {
+        label: "Tinh bột",
+        value: dailyMealTotals.carbs_g,
+        target: nutrition.targets.macros.carbs_g,
+        unit: "g",
+      },
+      {
+        label: "Chất béo",
+        value: dailyMealTotals.fat_g,
+        target: nutrition.targets.macros.fat_g,
+        unit: "g",
+      },
+    ]
     : [];
   const calorieCoverage = nutrition?.targets.target_calories
     ? (dailyMealTotals.calories / nutrition.targets.target_calories) * 100
@@ -779,47 +882,54 @@ export function SubscriptionPlans() {
   const calorieGap = nutrition
     ? Math.max(0, nutrition.targets.target_calories - dailyMealTotals.calories)
     : 0;
-  const autoChooseMeals = () => {
-    if (!nutrition || !activePlan || activePlan.meals_per_day !== 2) return;
-    const goalMeals = availableMeals.filter((meal) => meal.goal_type === nutrition.goal_type);
-    const candidates = goalMeals.length >= 2 ? goalMeals : availableMeals;
-    const lower = nutrition.targets.target_calories * 0.65;
-    const upper = nutrition.targets.target_calories * 0.75;
-    const midpoint = nutrition.targets.target_calories * 0.7;
-    let best: [Meal, Meal] | null = null;
-    let bestScore = Number.POSITIVE_INFINITY;
-    for (let first = 0; first < candidates.length; first += 1) {
-      for (let second = first + 1; second < candidates.length; second += 1) {
-        const pair: [Meal, Meal] = [candidates[first]!, candidates[second]!];
-        const calories = pair[0].calories + pair[1].calories;
-        const outsideRange =
-          calories < lower ? lower - calories : calories > upper ? calories - upper : 0;
-        const score = outsideRange * 10 + Math.abs(calories - midpoint);
-        if (score < bestScore) {
-          best = pair;
-          bestScore = score;
-        }
+  const recommendationMutation = useMutation({
+    mutationFn: () => nutritionApi.recommendMealPlan({
+      meals_per_day: activePlan?.meals_per_day as 2 | 3,
+      duration_days: activePlan?.duration_days as 7 | 30,
+      allocation: Object.fromEntries(Object.entries(mealAllocation).map(([key, values]) => [
+        key, values.map((value) => value / 100),
+      ])),
+    }),
+    onSuccess: (response) => {
+      const recommendation = response.data;
+      if (recommendation.status === "NO_MATCH") {
+        setAutoMealMessage(recommendation.reason ?? "Không tìm được thực đơn phù hợp.");
+        return;
       }
-    }
-    if (!best) {
-      setAutoMealMessage("Chưa đủ món khác nhau để tự động chọn hai suất.");
-      return;
-    }
-    const ids = best.map((meal) => meal.id);
-    setSelectedMealIds(ids);
-    if (selectionMode === "daily") {
-      setDayMealIds((current) =>
-        current.map((day, dayIndex) => (dayIndex === sampleDay ? ids : day)),
+      const mealsByDay = recommendation.days.map((day) => day.meals.map((meal) => meal.meal_id));
+      const optionsByDay = recommendation.days.map((day) =>
+        day.meals.map((meal) => meal.customizations.map((option) => option.option_id)),
       );
-      setFinalizedDays((current) => new Set(current).add(sampleDay));
+      setDayMealIds(mealsByDay);
+      setDayMealOptionIds(optionsByDay);
+      setSelectedMealIds(mealsByDay[0] ?? []);
+      setFinalizedDays(new Set(Array.from({ length: recommendation.days.length }, (_, day) => day)));
+      setSelectionMode("daily");
+      setAutoMealMessage(
+        `${recommendation.status === "GOOD_MATCH" ? "Thực đơn phù hợp" : "Thực đơn gần mục tiêu nhất"}. ${recommendation.days[0]?.reason ?? ""}`,
+      );
+    },
+    onError: (error) => setAutoMealMessage(
+      error instanceof Error ? error.message : "Không thể tạo gợi ý thực đơn. Vui lòng thử lại.",
+    ),
+  });
+  const autoChooseMeals = () => recommendationMutation.mutate();
+
+  function updateAllocation(field: string, slot: number, value: number) {
+    if (!activePlan) return;
+    const count = activePlan.meals_per_day;
+    const current = mealAllocation[field]?.length === count
+      ? mealAllocation[field]!
+      : Array(count).fill(100 / count);
+    const next = current.map((share, index) => index === slot ? Math.min(100, Math.max(0, value)) : share);
+    const changed = next[slot] ?? 0;
+    const restTotal = next.reduce((sum, share, index) => index === slot ? sum : sum + share, 0);
+    const rest = 100 - changed;
+    for (let index = 0; index < count; index += 1) {
+      if (index !== slot) next[index] = restTotal > 0 ? (next[index]! / restTotal) * rest : rest / (count - 1);
     }
-    const total = best[0].calories + best[1].calories;
-    setAutoMealMessage(
-      total >= lower && total <= upper
-        ? `Đã chọn ${planNumber.format(total)} kcal, trong khoảng 65–75% chỉ tiêu ngày.`
-        : `Cặp gần nhất hiện có là ${planNumber.format(total)} kcal, ngoài khoảng 65–75% chỉ tiêu ngày.`,
-    );
-  };
+    setMealAllocation((currentAllocation) => ({ ...currentAllocation, [field]: next }));
+  }
   const plannedEndDate = activePlan ? computeEndDate(startDate, activePlan.duration_days) : null;
   const startDateAllowed =
     startDate >= checkoutWindow.earliest_start_date &&
@@ -831,8 +941,8 @@ export function SubscriptionPlans() {
       aria-labelledby="subscription-plans-heading"
       className="border-y border-border bg-secondary/60"
     >
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[1.08fr_0.92fr] lg:gap-14 lg:px-12">
-        <div>
+      <div className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 sm:py-20 lg:px-12">
+        <div className="mx-auto w-full max-w-5xl">
           {nutritionQuery.isPending && hasAccessToken && (
             <p role="status" className="mb-5 text-sm text-muted-foreground">
               Đang tải chỉ tiêu dinh dưỡng…
@@ -868,6 +978,31 @@ export function SubscriptionPlans() {
                   <Link to="/nutrition">Sửa chỉ tiêu</Link>
                 </Button>
               </div>
+              {activePlan?.meals_per_day === 2 &&
+                recommendThreeMeals &&
+                sameDurationPlans.some((plan) => plan.meals_per_day === 3) && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                    <p className="text-sm text-muted-foreground">
+                      Chỉ tiêu ngày cao hoặc đang thiếu nhiều? Chia món thành 3 bữa để dễ phân bổ hơn.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11"
+                      onClick={() => {
+                        const threeMealPlan = sameDurationPlans.find(
+                          (plan) => plan.meals_per_day === 3,
+                        );
+                        if (threeMealPlan) {
+                          setHasUserSelectedPlan(true);
+                          setSelectedPlanId(threeMealPlan.id);
+                        }
+                      }}
+                    >
+                      Chuyển sang 3 bữa/ngày
+                    </Button>
+                  </div>
+                )}
             </aside>
           )}
           {tokenChecked &&
@@ -981,11 +1116,10 @@ export function SubscriptionPlans() {
                         setCheckoutPlan(null);
                       }}
                       aria-pressed={selected}
-                      className={`relative flex min-h-44 flex-col justify-between rounded-lg border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        selected
+                      className={`relative flex min-h-44 flex-col justify-between rounded-lg border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected
                           ? "border-primary bg-background"
                           : "border-border bg-card/70 hover:bg-background"
-                      }`}
+                        }`}
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2">
@@ -1045,7 +1179,7 @@ export function SubscriptionPlans() {
                         {vnd.format(
                           Math.round(
                             activePlan.price /
-                              (activePlan.duration_days * activePlan.meals_per_day),
+                            (activePlan.duration_days * activePlan.meals_per_day),
                           ),
                         )}{" "}
                         / bữa
@@ -1078,6 +1212,29 @@ export function SubscriptionPlans() {
                   </dl>
 
                   <section aria-labelledby="plan-meal-selection" className="mt-4 space-y-3">
+                    {sameDurationPlans.length > 1 && (
+                      <fieldset className="space-y-2">
+                        <legend className="text-sm font-semibold">Số bữa mỗi ngày</legend>
+                        <div className="flex flex-wrap gap-2">
+                          {sameDurationPlans.map((plan) => (
+                            <Button
+                              key={plan.id}
+                              type="button"
+                              variant={plan.id === activePlan.id ? "default" : "outline"}
+                              className="min-h-11"
+                              aria-pressed={plan.id === activePlan.id}
+                              onClick={() => {
+                                setHasUserSelectedPlan(true);
+                                setSelectedPlanId(plan.id);
+                                setAutoMealMessage("");
+                              }}
+                            >
+                              {plan.meals_per_day} bữa/ngày
+                            </Button>
+                          ))}
+                        </div>
+                      </fieldset>
+                    )}
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h4 id="plan-meal-selection" className="font-semibold">
@@ -1095,12 +1252,13 @@ export function SubscriptionPlans() {
                         disabled={
                           !nutrition ||
                           !activePlan ||
-                          activePlan.meals_per_day !== 2 ||
-                          availableMeals.length < 2
+                          ![2, 3].includes(activePlan.meals_per_day) ||
+                          availableMeals.length < activePlan.meals_per_day ||
+                          recommendationMutation.isPending
                         }
                         onClick={autoChooseMeals}
                       >
-                        Tự động chọn món theo chỉ tiêu
+                        {recommendationMutation.isPending ? "Đang ghép thực đơn…" : "Tự động chọn món theo chỉ tiêu"}
                       </Button>
                     </div>
                     {autoMealMessage && (
@@ -1116,6 +1274,42 @@ export function SubscriptionPlans() {
                         </Link>{" "}
                         để dùng gợi ý tự động.
                       </p>
+                    )}
+                    {activePlan && (
+                      <fieldset className="space-y-3 rounded-md border border-border p-3">
+                        <legend className="px-1 text-sm font-semibold">Phân bổ chỉ tiêu mỗi bữa</legend>
+                        {([
+                          ["calories", "Năng lượng"],
+                          ["protein_g", "Đạm"],
+                          ["carbs_g", "Tinh bột"],
+                          ["fat_g", "Chất béo"],
+                        ] as const).map(([field, label]) => {
+                          const shares = mealAllocation[field] ?? Array(activePlan.meals_per_day).fill(100 / activePlan.meals_per_day);
+                          return (
+                            <div key={field} className="grid gap-2 sm:grid-cols-[100px_1fr] sm:items-center">
+                              <span className="text-sm text-muted-foreground">{label}</span>
+                              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                {shares.map((share, slot) => (
+                                  <Label key={`${field}-${slot}`} className="flex items-center gap-2 text-xs font-normal">
+                                    <span className="shrink-0">Bữa {slot + 1}</span>
+                                    <Input
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      step="5"
+                                      className="h-11 min-w-0"
+                                      aria-label={`${label}, tỷ lệ bữa ${slot + 1}`}
+                                      value={Math.round(share)}
+                                      onChange={(event) => updateAllocation(field, slot, Number(event.currentTarget.value))}
+                                    />
+                                    <span>%</span>
+                                  </Label>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </fieldset>
                     )}
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -1138,6 +1332,9 @@ export function SubscriptionPlans() {
                               ...selectedMealIds,
                             ]),
                           );
+                          setDayMealOptionIds(Array.from({ length: activePlan.duration_days }, () =>
+                            (dayMealOptionIds[0] ?? []).map((options) => [...options]),
+                          ));
                           setFinalizedDays(new Set());
                           setSelectionMode("daily");
                         }}
@@ -1205,6 +1402,11 @@ export function SubscriptionPlans() {
                                       : [...(current[sampleDay] ?? selectedMealIds)],
                                   ),
                                 );
+                                setDayMealOptionIds((current) => current.map((day, dayIndex) =>
+                                  finalizedDays.has(dayIndex)
+                                    ? day
+                                    : (current[sampleDay] ?? []).map((options) => [...options]),
+                                ));
                                 setFinalizedDays(
                                   (current) =>
                                     new Set([
@@ -1234,21 +1436,28 @@ export function SubscriptionPlans() {
                               }
                               onValueChange={(mealId) =>
                                 selectionMode === "quick"
-                                  ? setSelectedMealIds((current) =>
-                                      current.map((id, slot) => (slot === index ? mealId : id)),
-                                    )
+                                  ? (setSelectedMealIds((current) =>
+                                    current.map((id, slot) => (slot === index ? mealId : id)),
+                                  ), setDayMealOptionIds((current) => current.map((day) =>
+                                    day.map((options, slot) => slot === index ? [] : options),
+                                  )))
                                   : (() => {
-                                      setFinalizedDays((current) =>
-                                        new Set(current).add(sampleDay),
-                                      );
-                                      setDayMealIds((current) =>
-                                        current.map((day, dayIndex) =>
-                                          dayIndex === sampleDay
-                                            ? day.map((id, slot) => (slot === index ? mealId : id))
-                                            : day,
-                                        ),
-                                      );
-                                    })()
+                                    setFinalizedDays((current) =>
+                                      new Set(current).add(sampleDay),
+                                    );
+                                    setDayMealIds((current) =>
+                                      current.map((day, dayIndex) =>
+                                        dayIndex === sampleDay
+                                          ? day.map((id, slot) => (slot === index ? mealId : id))
+                                          : day,
+                                      ),
+                                    );
+                                    setDayMealOptionIds((current) => current.map((day, dayIndex) =>
+                                      dayIndex === sampleDay
+                                        ? day.map((options, slot) => slot === index ? [] : options)
+                                        : day,
+                                    ));
+                                  })()
                               }
                             >
                               <SelectTrigger
@@ -1266,6 +1475,44 @@ export function SubscriptionPlans() {
                                 ))}
                               </SelectContent>
                             </Select>
+                            {(() => {
+                              const mealId = selectionMode === "quick"
+                                ? selectedMealIds[index]
+                                : dayMealIds[sampleDay]?.[index];
+                              const options = mealId ? allOptionsByMeal.get(mealId) ?? [] : [];
+                              if (!options.length) return null;
+                              const optionDay = selectionMode === "quick" ? 0 : sampleDay;
+                              return (
+                                <fieldset className="mt-2 space-y-2 rounded-md border border-border p-3">
+                                  <legend className="px-1 text-xs font-semibold">Tùy chỉnh khẩu phần</legend>
+                                  {options.map((option) => {
+                                    const checked = (dayMealOptionIds[optionDay]?.[index] ?? []).includes(option.id);
+                                    return (
+                                      <label key={option.id} className="flex min-h-11 items-center gap-2 text-sm">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          disabled={!checked && (dayMealOptionIds[optionDay]?.[index]?.length ?? 0) >= 3}
+                                          onChange={() => setDayMealOptionIds((current) => {
+                                            const next = current.map((day) => day.map((ids) => [...ids]));
+                                            const ids = next[optionDay]?.[index] ?? [];
+                                            next[optionDay]![index] = checked
+                                              ? ids.filter((id) => id !== option.id)
+                                              : [...ids, option.id];
+                                            return next;
+                                          })}
+                                        />
+                                        <span className="flex-1">{option.name}</span>
+                                        <span className="text-xs text-muted-foreground">
+                                          {option.price_adjustment >= 0 ? "+" : ""}{vnd.format(option.price_adjustment)}
+                                          {option.calories_adjustment ? ` · ${option.calories_adjustment > 0 ? "+" : ""}${option.calories_adjustment} kcal` : ""}
+                                        </span>
+                                      </label>
+                                    );
+                                  })}
+                                </fieldset>
+                              );
+                            })()}
                           </div>
                         ))}
                       </div>
@@ -1279,22 +1526,22 @@ export function SubscriptionPlans() {
                             {[
                               {
                                 label: "Năng lượng",
-                                value: selectedMeals.reduce((sum, meal) => sum + meal.calories, 0),
+                                value: (preparedDaySchedule[0] ?? []).reduce((sum, meal) => sum + meal.calories, 0),
                                 unit: "kcal",
                               },
                               {
                                 label: "Đạm",
-                                value: selectedMeals.reduce((sum, meal) => sum + meal.protein_g, 0),
+                                value: (preparedDaySchedule[0] ?? []).reduce((sum, meal) => sum + meal.protein_g, 0),
                                 unit: "g",
                               },
                               {
                                 label: "Tinh bột",
-                                value: selectedMeals.reduce((sum, meal) => sum + meal.carbs_g, 0),
+                                value: (preparedDaySchedule[0] ?? []).reduce((sum, meal) => sum + meal.carbs_g, 0),
                                 unit: "g",
                               },
                               {
                                 label: "Chất béo",
-                                value: selectedMeals.reduce((sum, meal) => sum + meal.fat_g, 0),
+                                value: (preparedDaySchedule[0] ?? []).reduce((sum, meal) => sum + meal.fat_g, 0),
                                 unit: "g",
                               },
                             ].map((item) => (
@@ -1317,9 +1564,7 @@ export function SubscriptionPlans() {
                           </p>
                           <dl className="mb-3 grid grid-cols-2 gap-3 rounded-md border border-border p-3 sm:grid-cols-4">
                             {["calories", "protein_g", "carbs_g", "fat_g"].map((field, i) => {
-                              const dayMeals = (dayMealIds[sampleDay] ?? [])
-                                .map((id) => availableMeals.find((meal) => meal.id === id))
-                                .filter((meal): meal is Meal => Boolean(meal));
+                              const dayMeals = preparedDaySchedule[sampleDay] ?? [];
                               const amount = dayMeals.reduce(
                                 (sum, meal) => sum + (meal[field as keyof Meal] as number),
                                 0,
@@ -1507,25 +1752,28 @@ export function SubscriptionPlans() {
           )}
         </div>
 
-        <div className="grid content-center gap-0 divide-y divide-border border-y border-border sm:grid-cols-2 sm:divide-y-0 sm:border-0">
+        <div className="mt-10 grid grid-cols-1 border-y border-border sm:grid-cols-2 lg:grid-cols-4">
           {perks.map(({ Icon, title, note }, index) => (
             <article
               key={title}
-              className={`flex gap-4 py-5 sm:px-5 sm:py-6 ${index % 2 === 1 ? "sm:border-l" : ""} ${index >= 2 ? "sm:border-t" : ""} border-border`}
+              className={`flex gap-3 border-border py-4 sm:px-4 sm:py-5 ${index % 2 === 1 ? "sm:border-l" : ""} ${index > 0 ? "border-t" : ""} ${index >= 2 ? "sm:border-t lg:border-t-0" : "sm:border-t-0"} ${index > 0 ? "lg:border-l" : ""}`}
             >
-              <span className="grid size-11 shrink-0 place-items-center bg-background text-fresh">
+              <span className="grid size-10 shrink-0 place-items-center bg-background text-fresh">
                 <Icon className="size-5" aria-hidden />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-semibold leading-snug">{title}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">{note}</p>
               </div>
             </article>
           ))}
-          <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2 sm:px-5">
-            <CalendarClock className="size-4 text-primary" aria-hidden /> Ngày bắt đầu cách hôm nay
-            từ 1–30 ngày; hệ thống ngăn đăng ký trùng lịch đang hoạt động.
-          </div>
+        </div>
+        <div className="mt-4 flex items-start justify-center gap-2 text-xs text-muted-foreground">
+          <CalendarClock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          <span>
+            Ngày bắt đầu cách hôm nay từ 1–30 ngày; hệ thống ngăn đăng ký trùng lịch đang hoạt
+            động.
+          </span>
         </div>
       </div>
 
@@ -1536,16 +1784,18 @@ export function SubscriptionPlans() {
           startDate={startDate}
           deliveryTimeSlot={deliveryTimeSlot}
           selectedMeals={selectedMeals}
-          dayMeals={selectionMode === "daily" ? dayMealIds : undefined}
-          daySchedule={
-            selectionMode === "daily"
-              ? dayMealIds.map((day) =>
-                  day
-                    .map((id) => availableMeals.find((meal) => meal.id === id))
-                    .filter((meal): meal is Meal => Boolean(meal)),
-                )
+          dayMeals={
+            selectionMode === "daily" || currentScheduleOptions.some((day) => day.some((options) => options.length > 0))
+              ? currentScheduleIds
               : undefined
           }
+          daySchedule={selectionMode === "daily" ? preparedDaySchedule : undefined}
+          dayMealOptions={
+            currentScheduleOptions.some((day) => day.some((options) => options.length > 0))
+              ? currentScheduleOptions
+              : undefined
+          }
+          estimatedTotalPrice={(activePlan?.price ?? 0) + customizationSurcharge}
           onClose={() => setCheckoutPlan(null)}
           onSuccess={(created) => {
             setCheckoutPlan(null);
@@ -1833,10 +2083,10 @@ function SubscriptionLifecycleControls({
           {mutation.isError && (
             <p role="alert" className="text-sm text-destructive">
               {mutation.error instanceof ApiError &&
-              mutation.error.code === "KITCHEN_CUTOFF_CONFLICT"
+                mutation.error.code === "KITCHEN_CUTOFF_CONFLICT"
                 ? "Mốc chốt bếp vừa thay đổi; lịch đã được tải lại. Vui lòng kiểm tra các ngày còn thao tác."
                 : mutation.error instanceof ApiError &&
-                    mutation.error.code === "SUBSCRIPTION_STATE_CONFLICT"
+                  mutation.error.code === "SUBSCRIPTION_STATE_CONFLICT"
                   ? "Trạng thái gói vừa thay đổi. Lịch gói đã được tải lại."
                   : mutation.error instanceof Error
                     ? mutation.error.message

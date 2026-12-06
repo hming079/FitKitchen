@@ -133,7 +133,7 @@ function validatePlan(body, { partial = false } = {}) {
 
 function validateCheckout(body) {
     requireObject(body);
-    onlyKeys(body, ['plan_id', 'start_date', 'address_id', 'payment_method', 'meal_ids', 'day_meals', 'delivery_time_slot']);
+    onlyKeys(body, ['plan_id', 'start_date', 'address_id', 'payment_method', 'meal_ids', 'day_meals', 'day_meal_options', 'delivery_time_slot']);
     const paymentMethod = body.payment_method ?? 'COD';
     if (!PAYMENT_METHODS.includes(paymentMethod)) {
         throw invalid(`payment_method must be one of: ${PAYMENT_METHODS.join(', ')}`);
@@ -154,6 +154,25 @@ function validateCheckout(body) {
     if (normalizedDayMeals && normalizedDayMeals.some(day => day.length !== (normalizedDayMeals[0]?.length ?? 0))) {
         throw invalid('Each day must have the same number of selected meals');
     }
+    let normalizedDayMealOptions;
+    if (body.day_meal_options !== undefined) {
+        if (!normalizedDayMeals || !Array.isArray(body.day_meal_options) || body.day_meal_options.length !== normalizedDayMeals.length) {
+            throw invalid('day_meal_options must align with day_meals');
+        }
+        normalizedDayMealOptions = body.day_meal_options.map((day, dayIndex) => {
+            if (!Array.isArray(day) || day.length !== normalizedDayMeals[dayIndex].length) {
+                throw invalid(`day_meal_options[${dayIndex}] must align with the selected meal slots`);
+            }
+            return day.map((options, slotIndex) => {
+                if (!Array.isArray(options) || options.length > 3) {
+                    throw invalid(`day_meal_options[${dayIndex}][${slotIndex}] must contain at most 3 option ids`);
+                }
+                const ids = options.map((id, optionIndex) => positiveId(id, `day_meal_options[${dayIndex}][${slotIndex}][${optionIndex}]`));
+                if (new Set(ids).size !== ids.length) throw invalid('A customization cannot be repeated in one meal slot');
+                return ids;
+            });
+        });
+    }
     const deliveryTimeSlot = body.delivery_time_slot ?? null;
     if (deliveryTimeSlot !== null && ![
         '11:00 - 12:00',
@@ -170,6 +189,7 @@ function validateCheckout(body) {
         payment_method: paymentMethod,
         meal_ids: normalizedMealIds,
         ...(normalizedDayMeals ? { day_meals: normalizedDayMeals } : {}),
+        ...(normalizedDayMealOptions ? { day_meal_options: normalizedDayMealOptions } : {}),
         delivery_time_slot: deliveryTimeSlot
     };
 }

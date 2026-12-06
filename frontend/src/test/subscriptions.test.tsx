@@ -296,6 +296,10 @@ describe("Customer SubscriptionPlans and checkout", () => {
     choose(screen.getByLabelText("Suất 2 · Đổi món"), /Cá hồi nướng/);
     await waitFor(() => expect(planButton).toBeEnabled());
 
+    fireEvent.click(screen.getByRole("button", { name: /Xem \/ chỉnh từng ngày/i }));
+    expect(screen.getByRole("region", { name: "Chọn món trong gói" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Chọn nhanh toàn gói/i }));
+
     // Open checkout dialog
     fireEvent.click(planButton);
     const dialog = await screen.findByRole("dialog");

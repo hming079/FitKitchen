@@ -6,6 +6,7 @@ import { CustomerAccess } from "@/components/customer-access";
 import { MenuMealCard } from "@/components/menu-meal-card";
 import { StoreHeader } from "@/components/store-header";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -26,6 +27,7 @@ const defaults: NutritionProfile = {
   age: 30,
   height_cm: 165,
   weight_kg: 65,
+  allergy_preferences: [],
   activity_level: "MODERATE",
   goal: "MAINTENANCE",
 };
@@ -45,10 +47,14 @@ function NutritionPage() {
     retry: false,
   });
   const [form, setForm] = useState<NutritionProfile>(defaults);
+  const [allergyInput, setAllergyInput] = useState("");
   const [formError, setFormError] = useState("");
   const [selectedMeals, setSelectedMeals] = useState<Map<string, Meal>>(() => new Map());
   useEffect(() => {
-    if (query.data?.data) setForm(query.data.data.profile);
+    if (query.data?.data) {
+      setForm(query.data.data.profile);
+      setAllergyInput(query.data.data.profile.allergy_preferences.join(", "));
+    }
   }, [query.data]);
   const save = useMutation({
     mutationFn: nutritionApi.saveProfile,
@@ -62,7 +68,7 @@ function NutritionPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
-    save.mutate(form);
+    save.mutate({ ...form, allergy_preferences: allergyInput.split(",").map((item) => item.trim()).filter(Boolean) });
   }
   function update<K extends keyof NutritionProfile>(key: K, value: NutritionProfile[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -235,6 +241,19 @@ function NutritionPage() {
                   </SelectContent>
                 </Select>
               </Field>
+              <Field label="Dị ứng hoặc nguyên liệu cần tránh" id="allergies">
+                <Input
+                  id="allergies"
+                  className="min-h-11"
+                  value={allergyInput}
+                  placeholder="Ví dụ: đậu phộng, tôm"
+                  onChange={(event) => setAllergyInput(event.target.value)}
+                  aria-describedby="allergies-help"
+                />
+                <p id="allergies-help" className="text-xs text-muted-foreground">
+                  Phân tách bằng dấu phẩy; món có thông tin trùng sẽ bị loại khỏi gợi ý.
+                </p>
+              </Field>
               {formError && (
                 <p className="text-sm text-destructive" role="alert">
                   {formError}
@@ -320,15 +339,21 @@ function NutritionPage() {
                           </h3>
                           <div className="grid gap-4 sm:grid-cols-2">
                             {meals.map((meal) => (
-                              <MenuMealCard
-                                key={meal.id}
-                                meal={meal}
-                                customizePortion
-                                language="vi"
-                                recommendationScore={meal.recommendation_score}
-                                selectedForTargets={selectedMeals.has(meal.id)}
-                                onToggleTarget={() => toggleMeal(meal)}
-                              />
+                              <div key={meal.id} className="space-y-2">
+                                {meal.nutrition_match && (
+                                  <Badge variant={meal.nutrition_match === "GOOD_MATCH" ? "success" : "warning"}>
+                                    {meal.nutrition_match === "GOOD_MATCH" ? "Macro khớp tốt" : "Macro khớp một phần"}
+                                  </Badge>
+                                )}
+                                <MenuMealCard
+                                  meal={meal}
+                                  customizePortion
+                                  language="vi"
+                                  recommendationScore={meal.recommendation_score}
+                                  selectedForTargets={selectedMeals.has(meal.id)}
+                                  onToggleTarget={() => toggleMeal(meal)}
+                                />
+                              </div>
                             ))}
                           </div>
                         </div>

@@ -216,6 +216,8 @@ export const catalogApi = {
     request(`${optionsPath(mealId)}/manage`, result(z.array(optionSchema)), {
       signal: signal ?? null,
     }),
+  listPublicOptions: (mealId: string, signal?: AbortSignal) =>
+    request(optionsPath(mealId), result(z.array(optionSchema)), { signal: signal ?? null }),
   createOption: (mealId: string, fields: OptionFields) =>
     write(optionsPath(mealId), optionSchema, "POST", fields),
   updateOption: (mealId: string, id: string, fields: Partial<OptionFields>) =>

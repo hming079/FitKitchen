@@ -27,8 +27,8 @@ import { useState, type ReactNode } from "react";
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Operations | FitFuel Kitchen" },
-      { name: "description", content: "FitFuel Kitchen operations dashboard." },
+      { title: "Operations | Fit Kitchen" },
+      { name: "description", content: "Fit Kitchen operations dashboard." },
       { name: "robots", content: "noindex, nofollow, noarchive" },
     ],
   }),

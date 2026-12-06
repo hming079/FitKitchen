@@ -31,14 +31,14 @@ import { menuApi, MenuApiError, type NutritionFilters } from "@/lib/menu-api";
 const mealGrid = "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 const goals = ["CUT", "BULK", "MAINTAIN"] as const;
 const rangeGroups = [
-  { key: "calories", label: "Calories (kcal)" },
-  { key: "protein", label: "Protein (g)" },
+  { key: "calories", label: "Calories (kcal)", srLabel: "calories" },
+  { key: "protein", label: "Protein (g)", srLabel: "protein" },
 ] as const;
 const sorts = [
-  { value: "id", label: "Default" },
-  { value: "price_asc", label: "Price: low to high" },
-  { value: "protein_desc", label: "Protein: high to low" },
-  { value: "calories_asc", label: "Calories: low to high" },
+  { value: "id", label: "Mặc định" },
+  { value: "price_asc", label: "Giá: thấp đến cao" },
+  { value: "protein_desc", label: "Protein: cao đến thấp" },
+  { value: "calories_asc", label: "Calories: thấp đến cao" },
 ] as const;
 const maxPage = 100000;
 
@@ -83,7 +83,7 @@ function validateSearch(params: Record<string, unknown>): MenuSearch {
 
 export const Route = createFileRoute("/menu")({
   validateSearch,
-  head: () => ({ meta: [{ title: "Menu | FitFuel Kitchen" }] }),
+  head: () => ({ meta: [{ title: "Thực đơn | Bếp Fit" }] }),
   component: Menu,
 });
 
@@ -118,7 +118,7 @@ function RangeForm({
   return (
     <form onSubmit={applyRanges} className="space-y-3">
       <div className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
-        {rangeGroups.map(({ key, label }) => (
+        {rangeGroups.map(({ key, label, srLabel }) => (
           <fieldset key={key} className="min-w-0">
             <legend className="mb-1.5 text-sm font-medium">{label}</legend>
             <div className="grid grid-cols-2 gap-2">
@@ -128,8 +128,8 @@ function RangeForm({
                 return (
                   <div key={name} className="min-w-0 space-y-1">
                     <Label htmlFor={id} className="block text-xs">
-                      {bound === "min" ? "Min" : "Max"}
-                      <span className="sr-only"> {key}</span>
+                      {bound === "min" ? "Tối thiểu" : "Tối đa"}
+                      <span className="sr-only"> {srLabel}</span>
                     </Label>
                     <Input
                       id={id}
@@ -149,12 +149,12 @@ function RangeForm({
           </fieldset>
         ))}
         <Button type="submit" variant="outline" className="min-h-11">
-          Apply ranges
+          Áp dụng khoảng
         </Button>
       </div>
       {invalidRange && (
         <p id={`${formId}-error`} role="alert" className="text-sm text-destructive">
-          Maximum {invalidRange} must be at least the minimum.
+          Giá trị {invalidRange} tối đa phải lớn hơn hoặc bằng giá trị tối thiểu.
         </p>
       )}
     </form>
@@ -220,7 +220,7 @@ function Menu() {
 
   const filterLabel = (
     <>
-      <SlidersHorizontal className="size-4" aria-hidden /> Filters{hasRanges && " (active)"}
+      <SlidersHorizontal className="size-4" aria-hidden /> Bộ lọc{hasRanges && " (đang bật)"}
     </>
   );
 
@@ -233,12 +233,12 @@ function Menu() {
           className="mx-auto max-w-[1440px] px-5 pb-16 pt-10 sm:px-8 lg:px-12"
         >
           <h1 id="menu-heading" className="font-display text-3xl font-bold sm:text-4xl">
-            On the menu
+            Thực đơn hôm nay
           </h1>
           <Collapsible className="sticky top-[72px] z-20 my-5 space-y-3 border-y border-border bg-background py-3 md:py-4">
             <div className="grid items-end gap-2 md:grid-cols-[1fr_auto] md:gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="menu-search">Search meals</Label>
+                <Label htmlFor="menu-search">Tìm món ăn</Label>
                 <Input
                   id="menu-search"
                   type="search"
@@ -249,7 +249,7 @@ function Menu() {
                 />
               </div>
               <fieldset className="min-w-0">
-                <legend className="mb-1.5 text-sm font-medium">Fitness goal</legend>
+                <legend className="mb-1.5 text-sm font-medium">Mục tiêu tập luyện</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {[undefined, ...goals].map((option) => (
                     <Button
@@ -260,7 +260,7 @@ function Menu() {
                       onClick={() => updateFilters({ goal: option })}
                       className="min-h-11 flex-1 px-2.5 sm:flex-none sm:px-5"
                     >
-                      {option ? goalLabels[option] : "All"}
+                      {option ? goalLabels[option] : "Tất cả"}
                     </Button>
                   ))}
                 </div>
@@ -283,7 +283,7 @@ function Menu() {
                   aria-describedby={undefined}
                   className="max-h-[90dvh] overflow-y-auto"
                 >
-                  <SheetTitle className="mb-4">Nutrition filters</SheetTitle>
+                  <SheetTitle className="mb-4">Bộ lọc dinh dưỡng</SheetTitle>
                   <RangeForm
                     key={rangeKey}
                     ranges={ranges}
@@ -296,7 +296,7 @@ function Menu() {
               </Sheet>
               <div className="flex items-center gap-2">
                 <Label htmlFor="menu-sort" className="sr-only sm:not-sr-only">
-                  Sort by
+                  Sắp xếp theo
                 </Label>
                 <Select
                   value={sort ?? "id"}
@@ -330,15 +330,15 @@ function Menu() {
               className="flex min-h-48 items-center justify-center gap-2 text-muted-foreground"
             >
               <LoaderCircle className="size-5 motion-safe:animate-spin" aria-hidden />
-              Loading meals…
+              Đang tải món ăn…
             </div>
           ) : !meals ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-3">
                 <p role="alert" className="text-sm text-muted-foreground">
                   {showSamples
-                    ? "Live menu unavailable. Sample previews are shown below."
-                    : "Could not load meals."}
+                    ? "Thực đơn trực tuyến hiện chưa khả dụng. Đang hiển thị danh sách mẫu bên dưới."
+                    : "Không thể tải danh sách món ăn."}
                 </p>
                 <Button
                   variant="outline"
@@ -346,12 +346,12 @@ function Menu() {
                   disabled={query.isFetching}
                   onClick={() => void query.refetch()}
                 >
-                  Try again
+                  Thử lại
                 </Button>
                 {page > 1 && (
                   <Button asChild variant="ghost" className="min-h-11">
                     <Link to="/menu" search={(current) => ({ ...current, page: undefined })}>
-                      First page
+                      Trang đầu
                     </Link>
                   </Button>
                 )}
@@ -368,18 +368,18 @@ function Menu() {
             <>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <p role="status" className="text-sm text-muted-foreground">
-                  Showing {meals.length} of {total} meals
+                  Đang hiển thị {meals.length} / {total} món ăn
                 </p>
                 {meals.length > 0 && (filtered || sort) && (
                   <Button variant="ghost" onClick={clearFilters} className="min-h-11">
-                    Clear filters
+                    Xóa bộ lọc
                   </Button>
                 )}
               </div>
               {query.isRefetchError && (
                 <div className="mb-4 flex flex-wrap items-center gap-3">
                   <p role="alert" className="text-sm text-destructive">
-                    Could not refresh the menu.
+                    Không thể làm mới thực đơn.
                   </p>
                   <Button
                     variant="outline"
@@ -387,7 +387,7 @@ function Menu() {
                     disabled={query.isFetching}
                     onClick={() => void query.refetch()}
                   >
-                    Try again
+                    Thử lại
                   </Button>
                 </div>
               )}
@@ -401,13 +401,13 @@ function Menu() {
                 <div className="space-y-3 border-b border-border py-10 text-center text-muted-foreground">
                   <p>
                     {total
-                      ? "There are no meals on this page."
+                      ? "Không có món ăn nào ở trang này."
                       : filtered
-                        ? "No meals match your filters."
-                        : "There are no meals on the menu right now."}
+                        ? "Không có món ăn nào khớp với bộ lọc hiện tại."
+                        : "Hiện chưa có món ăn nào trong thực đơn."}
                   </p>
                   <Button variant="outline" className="min-h-11" onClick={clearFilters}>
-                    Clear filters
+                    Xóa bộ lọc
                   </Button>
                 </div>
               )}
@@ -426,10 +426,10 @@ function MenuPagination({ page, lastPage }: { page: number; lastPage: number }) 
     .filter((number) => number >= 1 && number <= lastPage)
     .sort((a, b) => a - b);
   return (
-    <Pagination aria-label="Menu pages" className="mt-6">
+    <Pagination aria-label="Phân trang thực đơn" className="mt-6">
       <PaginationContent>
         <PaginationItem>
-          <StepLink target={current - 1} lastPage={lastPage} label="Previous page">
+          <StepLink target={current - 1} lastPage={lastPage} label="Trang trước">
             <ChevronLeft className="size-4" aria-hidden />
           </StepLink>
         </PaginationItem>
@@ -447,7 +447,7 @@ function MenuPagination({ page, lastPage }: { page: number; lastPage: number }) 
                 search={(previous) => ({ ...previous, page: number === 1 ? undefined : number })}
                 activeOptions={{ exact: true }}
                 aria-current={page === number ? "page" : undefined}
-                aria-label={`Page ${number}`}
+                aria-label={`Trang ${number}`}
               >
                 {number}
               </Link>
@@ -455,7 +455,7 @@ function MenuPagination({ page, lastPage }: { page: number; lastPage: number }) 
           </PaginationItem>
         ))}
         <PaginationItem>
-          <StepLink target={current + 1} lastPage={lastPage} label="Next page">
+          <StepLink target={current + 1} lastPage={lastPage} label="Trang sau">
             <ChevronRight className="size-4" aria-hidden />
           </StepLink>
         </PaginationItem>

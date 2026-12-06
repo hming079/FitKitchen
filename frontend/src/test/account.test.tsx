@@ -37,13 +37,13 @@ function mockSession(signedIn: boolean) {
       case "/api/session":
         return signedIn
           ? Response.json({
-              success: true,
-              data: { id: "4", full_name: "Jamie Lee", role: "CUSTOMER", is_locked: false },
-            })
+            success: true,
+            data: { id: "4", full_name: "Jamie Lee", role: "CUSTOMER", is_locked: false },
+          })
           : Response.json(
-              { code: "UNAUTHORIZED", message: "Sign in to continue." },
-              { status: 401 },
-            );
+            { code: "UNAUTHORIZED", message: "Sign in to continue." },
+            { status: 401 },
+          );
       case "/api/orders":
         return Response.json({
           success: true,
@@ -112,7 +112,7 @@ it("labels the tracker as sample data and links to plans and the menu", async ()
   expect(await screen.findByText(/Sample data/)).toBeVisible();
   expect(screen.getByText(/Sample progress for preview/)).toBeVisible();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Advanced analytics" }), { button: 0 });
-  expect(await screen.findByRole("link", { name: "Explore FitFuel Plus" })).toHaveAttribute(
+  expect(await screen.findByRole("link", { name: "Explore Fit Kitchen Plus" })).toHaveAttribute(
     "href",
     "/plans",
   );
