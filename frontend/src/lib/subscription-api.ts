@@ -379,6 +379,7 @@ export const subscriptionApi = {
     start_date: string;
     payment_method?: "COD";
     meal_ids?: string[];
+    day_meals?: string[][];
     delivery_time_slot?: z.infer<typeof deliveryTimeSlotSchema> | null;
   }) =>
     requestApi("/subscriptions/checkout", checkoutResponseSchema, {

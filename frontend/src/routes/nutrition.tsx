@@ -57,9 +57,7 @@ function NutritionPage() {
       setFormError("");
     },
     onError: (error) =>
-      setFormError(
-        "Không thể lưu hồ sơ dinh dưỡng. Vui lòng kiểm tra thông tin và thử lại.",
-      ),
+      setFormError("Không thể lưu hồ sơ dinh dưỡng. Vui lòng kiểm tra thông tin và thử lại."),
   });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -130,12 +128,15 @@ function NutritionPage() {
             <ArrowLeft className="size-4" /> Quay lại thực đơn
           </Link>
           <header className="mt-6 max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Dinh dưỡng cá nhân</p>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
+              Dinh dưỡng cá nhân
+            </p>
             <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
               Chỉ tiêu phù hợp với bạn
             </h1>
             <p className="mt-3 text-muted-foreground">
-              Nhập thông tin để ước tính chỉ tiêu dinh dưỡng mỗi ngày và tìm món ăn phù hợp trong thực đơn.
+              Nhập thông tin để ước tính chỉ tiêu dinh dưỡng mỗi ngày và tìm món ăn phù hợp trong
+              thực đơn.
             </p>
           </header>
 
@@ -294,13 +295,18 @@ function NutritionPage() {
                       BMR {nutrition.targets.bmr.toLocaleString("vi-VN")} kcal · TDEE{" "}
                       {nutrition.targets.tdee.toLocaleString("vi-VN")} kcal
                     </p>
+                    <Button asChild className="mt-4 min-h-11">
+                      <Link to="/plans">
+                        Xem gói ăn theo lịch phù hợp chỉ tiêu <span aria-hidden>→</span>
+                      </Link>
+                    </Button>
                   </div>
                   <div>
-                    <h2 className="font-display text-xl font-semibold">
-                      Món ăn phù hợp mục tiêu
-                    </h2>
+                    <h2 className="font-display text-xl font-semibold">Món ăn phù hợp mục tiêu</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Gợi ý được xếp theo độ lệch so với một phần ba chỉ tiêu mỗi ngày. Chỉ tiêu theo dõi dựa trên suất tiêu chuẩn; phần gram tùy chỉnh dùng khi thêm món vào giỏ.
+                      Gợi ý được xếp theo độ lệch so với một phần ba chỉ tiêu mỗi ngày. Chỉ tiêu
+                      theo dõi dựa trên suất tiêu chuẩn; phần gram tùy chỉnh dùng khi thêm món vào
+                      giỏ.
                     </p>
                     {Object.keys(recommendations).length === 0 ? (
                       <p className="mt-4 rounded-lg border border-border p-5 text-sm text-muted-foreground">
@@ -367,7 +373,8 @@ function Target({
     <div className="space-y-2 border-b border-border pb-3 last:border-0 sm:rounded-lg sm:border sm:bg-card sm:p-4">
       <p className="text-sm font-medium">{label}</p>
       <p className="font-display text-xl font-bold tabular-nums">
-        {nutritionNumber.format(value)} <span className="text-sm font-sans font-medium">{unit}</span>
+        {nutritionNumber.format(value)}{" "}
+        <span className="text-sm font-sans font-medium">{unit}</span>
       </p>
       <Progress
         value={value > 0 ? Math.min(100, (selected / value) * 100) : 0}

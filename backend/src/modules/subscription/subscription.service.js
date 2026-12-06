@@ -433,27 +433,32 @@ function displayDate(value) {
 }
 
 async function checkout(userId, {
-    plan_id, address_id, start_date, payment_method, meal_ids = [], delivery_time_slot = null
+    plan_id, address_id, start_date, payment_method, meal_ids = [], day_meals, delivery_time_slot = null
 }) {
     return transaction(async client => {
         // Serialize checkouts per customer so two requests cannot both pass the overlap check.
         await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
         const plan = (await client.query(
-            "SELECT id, name, duration_days, price FROM subscription_plans WHERE id = $1 AND is_active = TRUE AND duration_days IN (7, 30) AND name NOT ILIKE 'Admin demo%' FOR SHARE",
+            "SELECT id, name, duration_days, meals_per_day, price FROM subscription_plans WHERE id = $1 AND is_active = TRUE AND duration_days IN (7, 30) AND name NOT ILIKE 'Admin demo%' FOR SHARE",
             [plan_id]
         )).rows[0];
         if (!plan) throw httpError(404, 'PLAN_NOT_FOUND', 'This plan is no longer available');
 
-        if (meal_ids.length && meal_ids.length !== plan.meals_per_day) {
-            throw httpError(400, 'INVALID_MEAL_SELECTION',
-                `Choose exactly ${plan.meals_per_day} meals for this plan`);
+        if (day_meals && day_meals.length !== plan.duration_days) {
+            throw httpError(400, 'INVALID_MEAL_SELECTION', `Choose meals for all ${plan.duration_days} days`);
         }
-        if (meal_ids.length) {
+        const schedule = day_meals ?? (meal_ids.length ? Array.from({ length: plan.duration_days }, () => meal_ids) : []);
+        if (schedule.some(day => day.length !== plan.meals_per_day)) {
+            throw httpError(400, 'INVALID_MEAL_SELECTION',
+                `Choose exactly ${plan.meals_per_day} meals for each day`);
+        }
+        const allMealIds = schedule.flat();
+        if (allMealIds.length) {
             const selectedMeals = await client.query(
                 'SELECT id FROM meals WHERE is_available = TRUE AND id = ANY($1::bigint[]) FOR SHARE',
-                [meal_ids]
+                [Array.from(new Set(allMealIds))]
             );
-            if (selectedMeals.rowCount !== new Set(meal_ids).size) {
+            if (selectedMeals.rowCount !== new Set(allMealIds).size) {
                 throw httpError(409, 'MEAL_UNAVAILABLE', 'One or more selected meals are no longer available');
             }
         }
@@ -505,17 +510,20 @@ async function checkout(userId, {
              RETURNING id`,
             [subscriptionId, address_id, start_date, delivery_time_slot, plan.duration_days]
         );
-        if (meal_ids.length) {
+        if (schedule.length) {
             await client.query(
                 `INSERT INTO subscription_delivery_meals (delivery_id, slot_number, meal_id)
                  SELECT delivery.id, selected.slot_number, selected.meal_id
                  FROM subscription_deliveries delivery
-                 CROSS JOIN unnest($2::int[], $3::bigint[]) AS selected(slot_number, meal_id)
+                 JOIN unnest($2::int[], $3::int[], $4::bigint[]) AS selected(day_number, slot_number, meal_id)
+                   ON delivery.delivery_date = $5::date + (selected.day_number - 1)
                  WHERE delivery.subscription_id = $1`,
                 [
                     subscriptionId,
-                    meal_ids.map((_, index) => index + 1),
-                    meal_ids
+                    schedule.flatMap((day, dayIndex) => day.map(() => dayIndex + 1)),
+                    schedule.flatMap(day => day.map((_, index) => index + 1)),
+                    schedule.flat(),
+                    start_date
                 ]
             );
         }

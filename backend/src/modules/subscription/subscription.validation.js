@@ -133,7 +133,7 @@ function validatePlan(body, { partial = false } = {}) {
 
 function validateCheckout(body) {
     requireObject(body);
-    onlyKeys(body, ['plan_id', 'start_date', 'address_id', 'payment_method', 'meal_ids', 'delivery_time_slot']);
+    onlyKeys(body, ['plan_id', 'start_date', 'address_id', 'payment_method', 'meal_ids', 'day_meals', 'delivery_time_slot']);
     const paymentMethod = body.payment_method ?? 'COD';
     if (!PAYMENT_METHODS.includes(paymentMethod)) {
         throw invalid(`payment_method must be one of: ${PAYMENT_METHODS.join(', ')}`);
@@ -143,6 +143,17 @@ function validateCheckout(body) {
         throw invalid(`meal_ids must be an array of at most ${LIMITS.mealsPerDay} meal ids`);
     }
     const normalizedMealIds = mealIds.map((id, index) => positiveId(id, `meal_ids[${index}]`));
+    const dayMeals = body.day_meals;
+    if (dayMeals !== undefined && (!Array.isArray(dayMeals) || dayMeals.length < 1 || dayMeals.length > 365)) {
+        throw invalid('day_meals must be an array with one entry per plan day');
+    }
+    const normalizedDayMeals = dayMeals?.map((day, dayIndex) => {
+        if (!Array.isArray(day) || day.length > LIMITS.mealsPerDay) throw invalid(`day_meals[${dayIndex}] must be an array of meal ids`);
+        return day.map((id, mealIndex) => positiveId(id, `day_meals[${dayIndex}][${mealIndex}]`));
+    });
+    if (normalizedDayMeals && normalizedDayMeals.some(day => day.length !== (normalizedDayMeals[0]?.length ?? 0))) {
+        throw invalid('Each day must have the same number of selected meals');
+    }
     const deliveryTimeSlot = body.delivery_time_slot ?? null;
     if (deliveryTimeSlot !== null && ![
         '11:00 - 12:00',
@@ -158,6 +169,7 @@ function validateCheckout(body) {
         start_date: calendarDate(body.start_date, 'start_date'),
         payment_method: paymentMethod,
         meal_ids: normalizedMealIds,
+        ...(normalizedDayMeals ? { day_meals: normalizedDayMeals } : {}),
         delivery_time_slot: deliveryTimeSlot
     };
 }
