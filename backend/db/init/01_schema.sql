@@ -175,6 +175,13 @@ CREATE TABLE subscription_delivery_meals (
     delivery_id BIGINT NOT NULL REFERENCES subscription_deliveries(id) ON DELETE CASCADE,
     slot_number INTEGER NOT NULL CHECK (slot_number > 0),
     meal_id BIGINT NOT NULL REFERENCES meals(id) ON DELETE RESTRICT,
+    meal_name_snapshot VARCHAR(200),
+    unit_price_snapshot NUMERIC(12,2),
+    calories_snapshot NUMERIC(8,2),
+    protein_g_snapshot NUMERIC(8,2),
+    carbs_g_snapshot NUMERIC(8,2),
+    fat_g_snapshot NUMERIC(8,2),
+    customizations_snapshot JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (delivery_id, slot_number)
 );

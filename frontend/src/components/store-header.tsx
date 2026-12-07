@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const catalogLinks = [
-  { to: "/menu", label: "Menu" },
-  { to: "/plans", label: "Plans" },
-  { to: "/nutrition", label: "Nutrition" },
+  { to: "/menu", label: "Thực đơn" },
+  { to: "/plans", label: "Gói ăn" },
+  { to: "/nutrition", label: "Dinh dưỡng" },
 ] as const;
 
 export function StoreHeader() {
@@ -46,7 +46,7 @@ export function StoreHeader() {
 
   const links = [
     ...catalogLinks,
-    signedIn ? { to: "/account", label: "Account" } : { to: "/login", label: "Sign in" },
+    signedIn ? { to: "/account", label: "Tài khoản" } : { to: "/login", label: "Đăng nhập" },
   ] as const;
   const navigation = links.map(({ to, label }) => {
     const current = pathname === to;
@@ -70,16 +70,16 @@ export function StoreHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
       <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">
-        <Link to="/" className="flex items-center gap-2.5" aria-label="FitFuel home">
+        <Link to="/" className="flex items-center gap-2.5" aria-label="Trang chủ FitKitchen">
           <span className="grid size-9 place-items-center rounded-sm bg-lime text-foreground">
             <Activity className="size-5" strokeWidth={2.6} />
           </span>
           <span className="font-display text-xl font-bold">
-            fitfuel<span className="text-coral">.</span>
+            Fit Kitchen<span className="text-coral">.</span>
           </span>
         </Link>
         <div className="flex items-center gap-2 sm:gap-4 lg:gap-6">
-          <nav className="hidden items-center gap-6 sm:flex lg:gap-9" aria-label="Main navigation">
+          <nav className="hidden items-center gap-6 sm:flex lg:gap-9" aria-label="Điều hướng chính">
             {navigation}
           </nav>
           <CartDrawer />
@@ -89,8 +89,8 @@ export function StoreHeader() {
               size="icon"
               onClick={signOut}
               className="hidden size-11 sm:inline-flex"
-              aria-label="Sign out"
-              title="Sign out"
+              aria-label="Đăng xuất"
+              title="Đăng xuất"
             >
               <LogOut className="size-4" aria-hidden />
             </Button>
@@ -101,19 +101,19 @@ export function StoreHeader() {
                 variant="ghost"
                 size="icon"
                 className="size-11 sm:hidden"
-                aria-label="Open navigation"
+                aria-label="Mở điều hướng"
               >
                 <Menu className="size-5" aria-hidden />
               </Button>
             </SheetTrigger>
             <SheetContent aria-describedby={undefined} className="overflow-y-auto">
-              <SheetTitle>Navigation</SheetTitle>
-              <nav className="mt-4 flex flex-col" aria-label="Main navigation">
+              <SheetTitle>Điều hướng</SheetTitle>
+              <nav className="mt-4 flex flex-col" aria-label="Điều hướng chính">
                 {navigation}
               </nav>
               {signedIn && (
                 <Button variant="ghost" onClick={signOut} className="mt-3 min-h-11">
-                  <LogOut className="size-4" aria-hidden /> Sign out
+                  <LogOut className="size-4" aria-hidden /> Đăng xuất
                 </Button>
               )}
             </SheetContent>

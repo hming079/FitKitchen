@@ -34,17 +34,19 @@ export const Route = createFileRoute("/meal/$id")({
   },
   head: ({ loaderData: meal }) => ({
     meta: [
-      { title: meal ? `${meal.name} | FitFuel Kitchen` : "Meal details | FitFuel Kitchen" },
+      { title: meal ? `${meal.name} | Bếp Fit` : "Chi tiết món ăn | Bếp Fit" },
       {
         name: "description",
-        content: meal?.description?.trim() || "Explore the price and nutrition of a FitFuel meal.",
+        content:
+          meal?.description?.trim() ||
+          "Khám phá giá bán và thông tin dinh dưỡng của món ăn tại Bếp Fit.",
       },
     ],
   }),
   pendingComponent: () => (
     <DetailLayout>
       <p role="status" className="py-16 text-center text-muted-foreground">
-        Loading meal…
+        Đang tải món ăn…
       </p>
     </DetailLayout>
   ),
@@ -68,7 +70,7 @@ function DetailLayout({
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
                 <Link to="/menu" className="flex min-h-11 items-center font-semibold">
-                  Menu
+                  Thực đơn
                 </Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
@@ -93,9 +95,9 @@ function MealError() {
   return (
     <DetailLayout>
       <div className="space-y-3 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold">Could not load this meal.</h1>
+        <h1 className="font-display text-2xl font-semibold">Không thể tải món ăn này.</h1>
         <Button variant="outline" className="min-h-11" onClick={() => void router.invalidate()}>
-          Try again
+          Thử lại
         </Button>
       </div>
     </DetailLayout>
@@ -136,7 +138,7 @@ function MealPage() {
             <div className="flex flex-wrap items-center gap-3">
               {category && <p className="text-sm text-muted-foreground">{category.name}</p>}
               {meal.category_id && categories.isError && (
-                <p className="text-sm text-muted-foreground">Category unavailable</p>
+                <p className="text-sm text-muted-foreground">Không tải được danh mục</p>
               )}
               {meal.goal_type && <Badge variant="secondary">{goalLabels[meal.goal_type]}</Badge>}
             </div>
@@ -145,7 +147,7 @@ function MealPage() {
             </h1>
             {meal.is_available !== true && (
               <div className="mt-3">
-                <Badge variant="warning">Currently unavailable</Badge>
+                <Badge variant="warning">Tạm hết món</Badge>
               </div>
             )}
             {meal.description && (
@@ -155,7 +157,7 @@ function MealPage() {
             )}
             {meal.allergen_info?.trim() && (
               <Alert role="note" variant="warning" className="mt-4">
-                <p className="mb-1 font-semibold">Allergens</p>
+                <p className="mb-1 font-semibold">Thông tin dị ứng</p>
                 <AlertDescription className="whitespace-pre-line [overflow-wrap:anywhere]">
                   {meal.allergen_info}
                 </AlertDescription>
@@ -165,12 +167,14 @@ function MealPage() {
           </div>
         </article>
       ) : (
-        <h1 className="py-16 text-center font-display text-2xl font-semibold">Meal not found.</h1>
+        <h1 className="py-16 text-center font-display text-2xl font-semibold">
+          Không tìm thấy món ăn.
+        </h1>
       )}
       {goal && moreMeals.length > 0 && (
         <section aria-labelledby="related-meals" className="mt-12">
           <h2 id="related-meals" className="mb-5 font-display text-2xl font-bold">
-            More {goalLabels[goal]} meals
+            Thêm món {goalLabels[goal]}
           </h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {moreMeals.map((meal) => (

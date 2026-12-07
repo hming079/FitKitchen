@@ -18,8 +18,8 @@ import heroImage from "@/assets/fitfuel-meal-hero.jpg";
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Sign in | FitFuel Kitchen" },
-      { name: "description", content: "Sign in to your FitFuel Kitchen account." },
+      { title: "Sign in | Fit Kitchen" },
+      { name: "description", content: "Sign in to your Fit Kitchen account." },
       { name: "robots", content: "noindex, nofollow, noarchive" },
     ],
   }),
@@ -64,13 +64,13 @@ function LoginPage() {
           <Link
             to="/"
             className="flex w-fit items-center gap-2.5"
-            aria-label="Back to FitFuel home"
+            aria-label="Back to Fit Kitchen home"
           >
             <span className="grid size-9 place-items-center rounded-sm bg-lime text-foreground">
               <Leaf size={19} />
             </span>
             <span className="font-display text-lg font-bold">
-              fitfuel<span className="text-coral">.</span>
+              Fit Kitchen<span className="text-coral">.</span>
             </span>
           </Link>
           <div className="max-w-lg py-10">
@@ -107,7 +107,7 @@ function LoginPage() {
                 <LockKeyhole size={18} />
               </div>
               <p className="mb-2 text-[14px] font-bold uppercase tracking-[.16em] text-coral">
-                Welcome to FitFuel
+                Welcome to Fit Kitchen
               </p>
               <h2 className="font-display text-3xl font-bold tracking-[-.04em]">Welcome back.</h2>
               <p className="mt-2 text-xs text-muted-foreground">
@@ -199,7 +199,7 @@ function LoginPage() {
             </p>
           </div>
           <div className="flex items-center justify-between border-t border-border pt-4 text-[13px] text-muted-foreground">
-            <span>© 2026 FitFuel Kitchen</span>
+            <span>© 2026 Fit Kitchen</span>
             <span>Good food for your next great thing.</span>
           </div>
         </section>

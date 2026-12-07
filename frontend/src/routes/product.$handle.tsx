@@ -14,16 +14,16 @@ import {
 export const Route = createFileRoute("/product/$handle")({
   head: ({ params }) => ({
     meta: [
-      { title: `${params.handle.replaceAll("-", " ")} | FitFuel Kitchen` },
+      { title: `${params.handle.replaceAll("-", " ")} | Fit Kitchen` },
       {
         name: "description",
         content:
-          "Get the details on this chef-made FitFuel meal, including its price and nutrition information.",
+          "Get the details on this chef-made Fit Kitchen meal, including its price and nutrition information.",
       },
-      { property: "og:title", content: `${params.handle.replaceAll("-", " ")} | FitFuel Kitchen` },
+      { property: "og:title", content: `${params.handle.replaceAll("-", " ")} | Fit Kitchen` },
       {
         property: "og:description",
-        content: "A FitFuel chef-made meal, with clear nutrition and pricing.",
+        content: "A Fit Kitchen chef-made meal, with clear nutrition and pricing.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

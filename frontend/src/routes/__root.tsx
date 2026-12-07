@@ -79,10 +79,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "FitFuel Kitchen | Meals for your next rep" },
+      { title: "Fit Kitchen | Meals for your next rep" },
       { name: "description", content: "Chef-made, macro-balanced meals to fuel your training goals." },
-      { name: "author", content: "FitFuel Kitchen" },
-      { property: "og:title", content: "FitFuel Kitchen | Meals for your next rep" },
+      { name: "author", content: "Fit Kitchen" },
+      { property: "og:title", content: "Fit Kitchen | Meals for your next rep" },
       { property: "og:description", content: "Chef-made, macro-balanced meals to fuel your training goals." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

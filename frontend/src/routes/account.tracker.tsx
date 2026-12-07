@@ -19,13 +19,13 @@ import { nutritionApi } from "@/lib/nutrition-api";
 export const Route = createFileRoute("/account/tracker")({
   head: () => ({
     meta: [
-      { title: "Your Fuel Tracker | FitFuel Kitchen" },
+      { title: "Your Fuel Tracker | Fit Kitchen" },
       {
         name: "description",
         content: "See your daily calories, protein, carbs, and fat alongside your goal targets.",
       },
       { name: "robots", content: "noindex, nofollow, noarchive" },
-      { property: "og:title", content: "Your Fuel Tracker | FitFuel Kitchen" },
+      { property: "og:title", content: "Your Fuel Tracker | Fit Kitchen" },
       {
         property: "og:description",
         content: "A clear look at today's macro balance and nutrition targets.",
@@ -137,11 +137,11 @@ const chartMacros: Array<{
   target: number;
   color: string;
 }> = [
-  { id: "calories", label: "Calories", unit: "kcal", target: 2100, color: "bg-coral" },
-  { id: "protein", label: "Protein", unit: "g", target: 150, color: "bg-fresh" },
-  { id: "carbs", label: "Carbs", unit: "g", target: 220, color: "bg-lime" },
-  { id: "fat", label: "Fat", unit: "g", target: 65, color: "bg-primary" },
-];
+    { id: "calories", label: "Calories", unit: "kcal", target: 2100, color: "bg-coral" },
+    { id: "protein", label: "Protein", unit: "g", target: 150, color: "bg-fresh" },
+    { id: "carbs", label: "Carbs", unit: "g", target: 220, color: "bg-lime" },
+    { id: "fat", label: "Fat", unit: "g", target: 65, color: "bg-primary" },
+  ];
 
 function FuelTracker() {
   const [analyticsUnlocked, setAnalyticsUnlocked] = useState(false);
@@ -155,12 +155,12 @@ function FuelTracker() {
 
   const selectedMetric = chartMacros.find((macro) => macro.id === activeMacro) ??
     chartMacros[0] ?? {
-      id: "calories" as const,
-      label: "Calories",
-      unit: "kcal",
-      target: 2100,
-      color: "bg-coral",
-    };
+    id: "calories" as const,
+    label: "Calories",
+    unit: "kcal",
+    target: 2100,
+    color: "bg-coral",
+  };
   const values = useMemo(() => analyticsData[period][activeMacro], [activeMacro, period]);
   const maxValue = Math.max(selectedMetric.target * 1.12, ...values);
   const trackerGoal = nutrition.data?.data?.goal_type ?? "CUT";
@@ -259,7 +259,7 @@ function FuelTracker() {
                     <div className="mt-3 flex items-center justify-between text-xs">
                       <span className="font-semibold">{percent}% of target</span>
                       <span className="text-muted-foreground">
-                      {Math.max(target - consumed, 0).toLocaleString()} {unit} to go
+                        {Math.max(target - consumed, 0).toLocaleString()} {unit} to go
                       </span>
                     </div>
                   </article>
@@ -292,7 +292,7 @@ function FuelTracker() {
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
               <div>
                 <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-coral">
-                  <Sparkles className="size-4" /> FitFuel Plus
+                  <Sparkles className="size-4" /> Fit Kitchen Plus
                 </p>
                 <h3 className="mt-2 font-display text-2xl font-bold">Advanced analytics</h3>
                 <p className="mt-1 max-w-xl text-sm text-muted-foreground">
@@ -423,7 +423,7 @@ function FuelTracker() {
                 </div>
                 <Button asChild className="shrink-0 rounded-sm">
                   <Link to="/plans">
-                    Explore FitFuel Plus <ArrowUpRight className="size-4" />
+                    Explore Fit Kitchen Plus <ArrowUpRight className="size-4" />
                   </Link>
                 </Button>
               </div>

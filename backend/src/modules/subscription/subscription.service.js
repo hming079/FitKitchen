@@ -70,11 +70,13 @@ const subscriptionColumns = `s.id, p.id AS plan_id, p.name AS plan_name, p.durat
         SELECT json_agg(json_build_object(
             'slot_number', sdm.slot_number,
             'meal_id', m.id::text,
-            'name', m.name,
-            'calories', m.calories,
-            'protein_g', m.protein_g,
-            'carbs_g', m.carbs_g,
-            'fat_g', m.fat_g,
+            'name', COALESCE(sdm.meal_name_snapshot, m.name),
+            'unit_price', COALESCE(sdm.unit_price_snapshot, m.price),
+            'calories', COALESCE(sdm.calories_snapshot, m.calories),
+            'protein_g', COALESCE(sdm.protein_g_snapshot, m.protein_g),
+            'carbs_g', COALESCE(sdm.carbs_g_snapshot, m.carbs_g),
+            'fat_g', COALESCE(sdm.fat_g_snapshot, m.fat_g),
+            'customizations', sdm.customizations_snapshot,
             'pending_swap', (
                 SELECT json_build_object(
                     'replacement_meal_id', replacement.id::text,
@@ -171,7 +173,13 @@ async function listCustomerDeliveries(userId, subscriptionId) {
                     SELECT json_agg(json_build_object(
                         'slot_number', sdm.slot_number,
                         'meal_id', m.id::text,
-                        'name', m.name,
+                        'name', COALESCE(sdm.meal_name_snapshot, m.name),
+                        'unit_price', COALESCE(sdm.unit_price_snapshot, m.price),
+                        'calories', COALESCE(sdm.calories_snapshot, m.calories),
+                        'protein_g', COALESCE(sdm.protein_g_snapshot, m.protein_g),
+                        'carbs_g', COALESCE(sdm.carbs_g_snapshot, m.carbs_g),
+                        'fat_g', COALESCE(sdm.fat_g_snapshot, m.fat_g),
+                        'customizations', sdm.customizations_snapshot,
                         'pending_swap', (
                             SELECT json_build_object(
                                 'replacement_meal_id', replacement.id::text,
@@ -433,29 +441,103 @@ function displayDate(value) {
 }
 
 async function checkout(userId, {
-    plan_id, address_id, start_date, payment_method, meal_ids = [], delivery_time_slot = null
+    plan_id, address_id, start_date, payment_method, meal_ids = [], day_meals,
+    day_meal_options = [], delivery_time_slot = null
 }) {
     return transaction(async client => {
         // Serialize checkouts per customer so two requests cannot both pass the overlap check.
         await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
         const plan = (await client.query(
-            "SELECT id, name, duration_days, price FROM subscription_plans WHERE id = $1 AND is_active = TRUE AND duration_days IN (7, 30) AND name NOT ILIKE 'Admin demo%' FOR SHARE",
+            "SELECT id, name, duration_days, meals_per_day, price FROM subscription_plans WHERE id = $1 AND is_active = TRUE AND duration_days IN (7, 30) AND name NOT ILIKE 'Admin demo%' FOR SHARE",
             [plan_id]
         )).rows[0];
         if (!plan) throw httpError(404, 'PLAN_NOT_FOUND', 'This plan is no longer available');
 
-        if (meal_ids.length && meal_ids.length !== plan.meals_per_day) {
-            throw httpError(400, 'INVALID_MEAL_SELECTION',
-                `Choose exactly ${plan.meals_per_day} meals for this plan`);
+        if (day_meals && day_meals.length !== plan.duration_days) {
+            throw httpError(400, 'INVALID_MEAL_SELECTION', `Choose meals for all ${plan.duration_days} days`);
         }
-        if (meal_ids.length) {
-            const selectedMeals = await client.query(
-                'SELECT id FROM meals WHERE is_available = TRUE AND id = ANY($1::bigint[]) FOR SHARE',
-                [meal_ids]
+        const schedule = day_meals ?? (meal_ids.length ? Array.from({ length: plan.duration_days }, () => meal_ids) : []);
+        if (schedule.some(day => day.length !== plan.meals_per_day)) {
+            throw httpError(400, 'INVALID_MEAL_SELECTION',
+                `Choose exactly ${plan.meals_per_day} meals for each day`);
+        }
+        const allMealIds = schedule.flat();
+        const scheduleOptions = schedule.map((day, dayIndex) => day.map((_, slotIndex) =>
+            day_meal_options[dayIndex]?.[slotIndex] || []));
+        const optionIds = [...new Set(scheduleOptions.flat(2))];
+        let optionsById = new Map();
+        if (optionIds.length) {
+            const { rows: optionRows } = await client.query(
+                `SELECT id::text, meal_id::text, name, price_adjustment, calories_adjustment,
+                        protein_g_adjustment, carbs_g_adjustment, fat_g_adjustment
+                   FROM meal_customization_options
+                  WHERE id = ANY($1::bigint[]) AND is_available = TRUE FOR SHARE`,
+                [optionIds]
             );
-            if (selectedMeals.rowCount !== new Set(meal_ids).size) {
+            optionsById = new Map(optionRows.map(option => [option.id, {
+                ...option,
+                price_adjustment: Number(option.price_adjustment),
+                calories_adjustment: Number(option.calories_adjustment),
+                protein_g_adjustment: Number(option.protein_g_adjustment),
+                carbs_g_adjustment: Number(option.carbs_g_adjustment),
+                fat_g_adjustment: Number(option.fat_g_adjustment)
+            }]));
+            if (optionsById.size !== optionIds.length) {
+                throw httpError(409, 'MEAL_CUSTOMIZATION_UNAVAILABLE', 'A meal customization is no longer available');
+            }
+        }
+        let selectedMealsById = new Map();
+        if (allMealIds.length) {
+            const selectedMeals = await client.query(
+                `SELECT id::text, name, price, calories, protein_g, carbs_g, fat_g
+                   FROM meals WHERE is_available = TRUE AND id = ANY($1::bigint[]) FOR SHARE`,
+                [Array.from(new Set(allMealIds))]
+            );
+            if (selectedMeals.rowCount !== new Set(allMealIds).size) {
                 throw httpError(409, 'MEAL_UNAVAILABLE', 'One or more selected meals are no longer available');
             }
+            selectedMealsById = new Map(selectedMeals.rows.map(meal => [meal.id, meal]));
+        }
+        const snapshots = schedule.map((day, dayIndex) => day.map((mealId, slotIndex) => {
+            const meal = selectedMealsById.get(mealId);
+            const customizations = scheduleOptions[dayIndex][slotIndex].map(optionId => {
+                const option = optionsById.get(optionId);
+                if (!option || option.meal_id !== mealId) {
+                    throw httpError(400, 'INVALID_MEAL_CUSTOMIZATION', 'A customization does not belong to its selected meal');
+                }
+                return option;
+            });
+            const totals = customizations.reduce((sum, option) => ({
+                price: sum.price + option.price_adjustment,
+                calories: sum.calories + option.calories_adjustment,
+                protein_g: sum.protein_g + option.protein_g_adjustment,
+                carbs_g: sum.carbs_g + option.carbs_g_adjustment,
+                fat_g: sum.fat_g + option.fat_g_adjustment
+            }), { price: 0, calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+            return {
+                meal_id: mealId,
+                meal_name_snapshot: meal.name,
+                unit_price_snapshot: Math.max(0, Number(meal.price) + totals.price),
+                calories_snapshot: Math.max(0, Number(meal.calories) + totals.calories),
+                protein_g_snapshot: Math.max(0, Number(meal.protein_g) + totals.protein_g),
+                carbs_g_snapshot: Math.max(0, Number(meal.carbs_g) + totals.carbs_g),
+                fat_g_snapshot: Math.max(0, Number(meal.fat_g) + totals.fat_g),
+                customizations_snapshot: customizations.map(option => ({
+                    option_id: option.id,
+                    name: option.name,
+                    price_adjustment: option.price_adjustment,
+                    calories_adjustment: option.calories_adjustment,
+                    protein_g_adjustment: option.protein_g_adjustment,
+                    carbs_g_adjustment: option.carbs_g_adjustment,
+                    fat_g_adjustment: option.fat_g_adjustment
+                })),
+                option_price_adjustment: totals.price
+            };
+        }));
+        const subscriptionTotal = Number(plan.price) + snapshots.flat(2).reduce(
+            (sum, snapshot) => sum + snapshot.option_price_adjustment, 0);
+        if (!Number.isFinite(subscriptionTotal) || subscriptionTotal < 0) {
+            throw httpError(400, 'INVALID_MEAL_CUSTOMIZATION', 'Meal customizations cannot make the package total negative');
         }
 
         const address = await client.query('SELECT id FROM user_addresses WHERE id = $1 AND user_id = $2', [address_id, userId]);
@@ -488,13 +570,13 @@ async function checkout(userId, {
                 'Choose a start date after it ends.');
         }
 
-        // The price is a snapshot: later plan edits never change what this customer owes.
+        // Package and customization prices are snapshots; later edits do not change this subscription.
         const created = await client.query(
             `INSERT INTO user_subscriptions
                 (user_id, plan_id, address_id, start_date, end_date, status, payment_method, payment_status, auto_renew, total_amount)
              VALUES ($1, $2, $3, $4::date, $5::date, 'PENDING', $6, 'PENDING', FALSE, $7)
              RETURNING id`,
-            [userId, plan.id, address_id, start_date, dates.end_date, payment_method, plan.price]
+            [userId, plan.id, address_id, start_date, dates.end_date, payment_method, subscriptionTotal]
         );
         const subscriptionId = created.rows[0].id;
         await client.query(
@@ -505,17 +587,34 @@ async function checkout(userId, {
              RETURNING id`,
             [subscriptionId, address_id, start_date, delivery_time_slot, plan.duration_days]
         );
-        if (meal_ids.length) {
+        if (schedule.length) {
             await client.query(
-                `INSERT INTO subscription_delivery_meals (delivery_id, slot_number, meal_id)
-                 SELECT delivery.id, selected.slot_number, selected.meal_id
+                `INSERT INTO subscription_delivery_meals
+                    (delivery_id, slot_number, meal_id, meal_name_snapshot, unit_price_snapshot,
+                     calories_snapshot, protein_g_snapshot, carbs_g_snapshot, fat_g_snapshot, customizations_snapshot)
+                 SELECT delivery.id, selected.slot_number, selected.meal_id, selected.meal_name,
+                        selected.unit_price, selected.calories, selected.protein_g, selected.carbs_g,
+                        selected.fat_g, selected.customizations::jsonb
                  FROM subscription_deliveries delivery
-                 CROSS JOIN unnest($2::int[], $3::bigint[]) AS selected(slot_number, meal_id)
+                 JOIN unnest($2::int[], $3::int[], $4::bigint[], $5::text[], $6::numeric[], $7::numeric[],
+                             $8::numeric[], $9::numeric[], $10::numeric[], $11::text[])
+                      AS selected(day_number, slot_number, meal_id, meal_name, unit_price, calories,
+                                  protein_g, carbs_g, fat_g, customizations)
+                   ON delivery.delivery_date = $12::date + (selected.day_number - 1)
                  WHERE delivery.subscription_id = $1`,
                 [
                     subscriptionId,
-                    meal_ids.map((_, index) => index + 1),
-                    meal_ids
+                    snapshots.flatMap((day, dayIndex) => day.map(() => dayIndex + 1)),
+                    snapshots.flatMap(day => day.map((_, index) => index + 1)),
+                    snapshots.flatMap(day => day.map(snapshot => snapshot.meal_id)),
+                    snapshots.flatMap(day => day.map(snapshot => snapshot.meal_name_snapshot)),
+                    snapshots.flatMap(day => day.map(snapshot => snapshot.unit_price_snapshot)),
+                    snapshots.flatMap(day => day.map(snapshot => snapshot.calories_snapshot)),
+                    snapshots.flatMap(day => day.map(snapshot => snapshot.protein_g_snapshot)),
+                    snapshots.flatMap(day => day.map(snapshot => snapshot.carbs_g_snapshot)),
+                    snapshots.flatMap(day => day.map(snapshot => snapshot.fat_g_snapshot)),
+                    snapshots.flatMap(day => day.map(snapshot => JSON.stringify(snapshot.customizations_snapshot))),
+                    start_date
                 ]
             );
         }

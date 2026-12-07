@@ -6,6 +6,7 @@ import { CustomerAccess } from "@/components/customer-access";
 import { MenuMealCard } from "@/components/menu-meal-card";
 import { StoreHeader } from "@/components/store-header";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -26,6 +27,7 @@ const defaults: NutritionProfile = {
   age: 30,
   height_cm: 165,
   weight_kg: 65,
+  allergy_preferences: [],
   activity_level: "MODERATE",
   goal: "MAINTENANCE",
 };
@@ -45,10 +47,14 @@ function NutritionPage() {
     retry: false,
   });
   const [form, setForm] = useState<NutritionProfile>(defaults);
+  const [allergyInput, setAllergyInput] = useState("");
   const [formError, setFormError] = useState("");
   const [selectedMeals, setSelectedMeals] = useState<Map<string, Meal>>(() => new Map());
   useEffect(() => {
-    if (query.data?.data) setForm(query.data.data.profile);
+    if (query.data?.data) {
+      setForm(query.data.data.profile);
+      setAllergyInput(query.data.data.profile.allergy_preferences.join(", "));
+    }
   }, [query.data]);
   const save = useMutation({
     mutationFn: nutritionApi.saveProfile,
@@ -57,14 +63,12 @@ function NutritionPage() {
       setFormError("");
     },
     onError: (error) =>
-      setFormError(
-        "Không thể lưu hồ sơ dinh dưỡng. Vui lòng kiểm tra thông tin và thử lại.",
-      ),
+      setFormError("Không thể lưu hồ sơ dinh dưỡng. Vui lòng kiểm tra thông tin và thử lại."),
   });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
-    save.mutate(form);
+    save.mutate({ ...form, allergy_preferences: allergyInput.split(",").map((item) => item.trim()).filter(Boolean) });
   }
   function update<K extends keyof NutritionProfile>(key: K, value: NutritionProfile[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -130,12 +134,15 @@ function NutritionPage() {
             <ArrowLeft className="size-4" /> Quay lại thực đơn
           </Link>
           <header className="mt-6 max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Dinh dưỡng cá nhân</p>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
+              Dinh dưỡng cá nhân
+            </p>
             <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
               Chỉ tiêu phù hợp với bạn
             </h1>
             <p className="mt-3 text-muted-foreground">
-              Nhập thông tin để ước tính chỉ tiêu dinh dưỡng mỗi ngày và tìm món ăn phù hợp trong thực đơn.
+              Nhập thông tin để ước tính chỉ tiêu dinh dưỡng mỗi ngày và tìm món ăn phù hợp trong
+              thực đơn.
             </p>
           </header>
 
@@ -234,6 +241,19 @@ function NutritionPage() {
                   </SelectContent>
                 </Select>
               </Field>
+              <Field label="Dị ứng hoặc nguyên liệu cần tránh" id="allergies">
+                <Input
+                  id="allergies"
+                  className="min-h-11"
+                  value={allergyInput}
+                  placeholder="Ví dụ: đậu phộng, tôm"
+                  onChange={(event) => setAllergyInput(event.target.value)}
+                  aria-describedby="allergies-help"
+                />
+                <p id="allergies-help" className="text-xs text-muted-foreground">
+                  Phân tách bằng dấu phẩy; món có thông tin trùng sẽ bị loại khỏi gợi ý.
+                </p>
+              </Field>
               {formError && (
                 <p className="text-sm text-destructive" role="alert">
                   {formError}
@@ -294,13 +314,18 @@ function NutritionPage() {
                       BMR {nutrition.targets.bmr.toLocaleString("vi-VN")} kcal · TDEE{" "}
                       {nutrition.targets.tdee.toLocaleString("vi-VN")} kcal
                     </p>
+                    <Button asChild className="mt-4 min-h-11">
+                      <Link to="/plans">
+                        Xem gói ăn theo lịch phù hợp chỉ tiêu <span aria-hidden>→</span>
+                      </Link>
+                    </Button>
                   </div>
                   <div>
-                    <h2 className="font-display text-xl font-semibold">
-                      Món ăn phù hợp mục tiêu
-                    </h2>
+                    <h2 className="font-display text-xl font-semibold">Món ăn phù hợp mục tiêu</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Gợi ý được xếp theo độ lệch so với một phần ba chỉ tiêu mỗi ngày. Chỉ tiêu theo dõi dựa trên suất tiêu chuẩn; phần gram tùy chỉnh dùng khi thêm món vào giỏ.
+                      Gợi ý được xếp theo độ lệch so với một phần ba chỉ tiêu mỗi ngày. Chỉ tiêu
+                      theo dõi dựa trên suất tiêu chuẩn; phần gram tùy chỉnh dùng khi thêm món vào
+                      giỏ.
                     </p>
                     {Object.keys(recommendations).length === 0 ? (
                       <p className="mt-4 rounded-lg border border-border p-5 text-sm text-muted-foreground">
@@ -314,15 +339,21 @@ function NutritionPage() {
                           </h3>
                           <div className="grid gap-4 sm:grid-cols-2">
                             {meals.map((meal) => (
-                              <MenuMealCard
-                                key={meal.id}
-                                meal={meal}
-                                customizePortion
-                                language="vi"
-                                recommendationScore={meal.recommendation_score}
-                                selectedForTargets={selectedMeals.has(meal.id)}
-                                onToggleTarget={() => toggleMeal(meal)}
-                              />
+                              <div key={meal.id} className="space-y-2">
+                                {meal.nutrition_match && (
+                                  <Badge variant={meal.nutrition_match === "GOOD_MATCH" ? "success" : "warning"}>
+                                    {meal.nutrition_match === "GOOD_MATCH" ? "Macro khớp tốt" : "Macro khớp một phần"}
+                                  </Badge>
+                                )}
+                                <MenuMealCard
+                                  meal={meal}
+                                  customizePortion
+                                  language="vi"
+                                  recommendationScore={meal.recommendation_score}
+                                  selectedForTargets={selectedMeals.has(meal.id)}
+                                  onToggleTarget={() => toggleMeal(meal)}
+                                />
+                              </div>
                             ))}
                           </div>
                         </div>
@@ -367,7 +398,8 @@ function Target({
     <div className="space-y-2 border-b border-border pb-3 last:border-0 sm:rounded-lg sm:border sm:bg-card sm:p-4">
       <p className="text-sm font-medium">{label}</p>
       <p className="font-display text-xl font-bold tabular-nums">
-        {nutritionNumber.format(value)} <span className="text-sm font-sans font-medium">{unit}</span>
+        {nutritionNumber.format(value)}{" "}
+        <span className="text-sm font-sans font-medium">{unit}</span>
       </p>
       <Progress
         value={value > 0 ? Math.min(100, (selected / value) * 100) : 0}

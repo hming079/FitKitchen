@@ -4,7 +4,7 @@
 
 FitKitchen provides meals for fitness goals: Cut, Bulk, and Maintain. Customer UI helps people browse meals, understand prices and calories/macros, select meals, place orders, and track plans and personal information. Admin helps operators find data, read statuses, and act accurately. Customer screens may emphasize food photography; Admin prioritizes information density, tables, search, and actions. Both share a **fresh, practical, food-focused** foundation: deep green, slightly warm light backgrounds, restrained lime accents, and clear layouts.
 
-The current application also displays FitFuel/BepFit names; this document does not change the logo or brand identity. Read the [root instructions](../../AGENTS.md) and [frontend/AGENTS.md](../../frontend/AGENTS.md), especially the Lovable boundaries, before making changes.
+The current application also displays FitKitchen/BepFit names; this document does not change the logo or brand identity. Read the [root instructions](../../AGENTS.md) and [frontend/AGENTS.md](../../frontend/AGENTS.md), especially the Lovable boundaries, before making changes.
 
 Sources of truth: [styles.css](../../frontend/src/styles.css) for tokens and [components/ui](../../frontend/src/components/ui) for primitives. Apply this standard incrementally; existing screens are not all compliant. The reference implementation is `/admin` → Customers: a guarded, API-backed directory with search, status filtering, pagination, customer history and audited lock/unlock actions. See the [development README](../../README.md) for the current feature boundaries and local setup.
 

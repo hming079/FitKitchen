@@ -22,7 +22,7 @@ FROM (VALUES
     ('Bò bít tết khoai tây nướng', 'Bulking', 'Thăn bò áp chảo với bơ và hương thảo, ăn kèm khoai tây nướng.', 'https://images.pexels.com/photos/31387548/pexels-photo-31387548.jpeg?auto=compress&cs=tinysrgb&w=800', 145000, 780, 55, 60, 34, 'BULK', 'Sữa', TRUE),
     ('Cơm gà teriyaki gạo lứt', 'Bulking', 'Gà áp chảo áo sốt teriyaki, dùng với cơm gạo lứt và rau củ hấp.', 'https://images.pexels.com/photos/28442544/pexels-photo-28442544.jpeg?auto=compress&cs=tinysrgb&w=800', 75000, 720, 48, 85, 20, 'BULK', 'Đậu nành, gluten', TRUE),
     ('Poke bowl cá hồi', 'Bulking', 'Cá hồi cắt khối trộn xì dầu và mè, xếp trên cơm cùng bơ và đậu nành non.', 'https://images.pexels.com/photos/4770328/pexels-photo-4770328.jpeg?auto=compress&cs=tinysrgb&w=800', 129000, 690, 40, 70, 27, 'BULK', 'Cá, đậu nành, mè', TRUE),
-    ('Phở bò thăn nhiều thịt', 'Bulking', 'Bánh phở chần nóng với phần bò thăn thái mỏng và nước dùng ninh xương bò.', 'https://images.pexels.com/photos/28510252/pexels-photo-28510252.jpeg?auto=compress&cs=tinysrgb&w=800', 79000, 650, 45, 80, 14, 'BULK', NULL, TRUE),
+    ('Phở bò thăn nhiều thịt', 'Bulking', 'Bánh phở chần nóng với phần bò thăn thái mỏng và nước dùng ninh xương bò.', 'https://images.pexels.com/photos/28510252/pexels-photo-28510252.jpeg?auto=compress&cs=tinysrgb&w=800', 79000, 626, 50, 80, 14, 'BULK', NULL, TRUE),
     ('Mì soba bò xào', 'Bulking', 'Mì soba luộc rồi xào lửa lớn với bò thái lát, ớt chuông và xì dầu.', 'https://images.pexels.com/photos/40756021/pexels-photo-40756021.jpeg?auto=compress&cs=tinysrgb&w=800', 85000, 700, 42, 82, 22, 'BULK', 'Gluten, đậu nành', FALSE),
     ('Burrito gà đậu đen', 'Bulking', 'Bánh tortilla áp chảo cuộn gà nướng, đậu đen, cơm và phô mai.', 'https://images.pexels.com/photos/37324429/pexels-photo-37324429.jpeg?auto=compress&cs=tinysrgb&w=800', 79000, 760, 46, 88, 24, 'BULK', 'Gluten, sữa', TRUE),
     ('Bánh mì trứng ốp la bơ đậu phộng', 'Bữa sáng', 'Bánh mì nướng giòn phết bơ đậu phộng và đặt trứng ốp la lên trên.', 'https://images.pexels.com/photos/16991283/pexels-photo-16991283.jpeg?auto=compress&cs=tinysrgb&w=800', 49000, 620, 28, 62, 28, 'BULK', 'Trứng, gluten, đậu phộng', TRUE),
@@ -34,11 +34,18 @@ FROM (VALUES
     ('Cơm chay đậu hũ sả ớt', 'Chay', 'Đậu hũ chiên vàng xóc với sả ớt băm, dùng kèm cơm và rau luộc.', 'https://images.pexels.com/photos/35064908/pexels-photo-35064908.jpeg?auto=compress&cs=tinysrgb&w=800', 52000, 520, 22, 68, 18, 'MAINTAIN', 'Đậu nành', TRUE),
     ('Bún chay nấm rau củ', 'Chay', 'Bún gạo dùng với nước dùng ninh từ nấm, cải thìa, cà rốt và đậu hũ.', 'https://images.pexels.com/photos/3026808/pexels-photo-3026808.jpeg?auto=compress&cs=tinysrgb&w=800', 49000, 450, 15, 72, 11, 'MAINTAIN', 'Đậu nành', TRUE),
     ('Smoothie bowl chuối việt quất', 'Bữa sáng', 'Chuối và việt quất đông lạnh xay với sữa chua, rắc hạt rang lên trên.', 'https://images.pexels.com/photos/27848286/pexels-photo-27848286.jpeg?auto=compress&cs=tinysrgb&w=800', 55000, 400, 14, 68, 9, 'MAINTAIN', 'Sữa, hạt', TRUE),
-    ('Trứng cuộn rau củ bánh mì đen', 'Bữa sáng', 'Trứng trộn sữa rồi áp chảo cuộn cà rốt và cải bó xôi, ăn cùng bánh mì đen nướng.', 'https://images.pexels.com/photos/6294370/pexels-photo-6294370.jpeg?auto=compress&cs=tinysrgb&w=800', 45000, 420, 24, 40, 18, 'MAINTAIN', 'Trứng, gluten, sữa', TRUE)
+    ('Trứng cuộn rau củ bánh mì đen', 'Bữa sáng', 'Trứng trộn sữa rồi áp chảo cuộn cà rốt và cải bó xôi, ăn cùng bánh mì đen nướng.', 'https://images.pexels.com/photos/6294370/pexels-photo-6294370.jpeg?auto=compress&cs=tinysrgb&w=800', 45000, 420, 24, 40, 18, 'MAINTAIN', 'Trứng, gluten, sữa', TRUE),
+    ('Cơm gà nướng gạo lứt', 'Eat Clean', 'Ức gà nướng thảo mộc dùng cùng cơm gạo lứt, khoai lang và rau củ theo mùa.', 'https://images.pexels.com/photos/28442544/pexels-photo-28442544.jpeg?auto=compress&cs=tinysrgb&w=800', 72000, 600, 40, 80, 13.3, 'MAINTAIN', NULL, TRUE),
+    ('Cá hồi áp chảo cơm gạo lứt', 'Eat Clean', 'Cá hồi áp chảo ăn cùng cơm gạo lứt, đậu edamame và rau xanh.', 'https://images.pexels.com/photos/4770328/pexels-photo-4770328.jpeg?auto=compress&cs=tinysrgb&w=800', 89000, 632, 38, 75, 20, 'MAINTAIN', 'Cá, đậu nành', TRUE),
+    ('Bò nạc cơm gạo lứt', 'Eat Clean', 'Thăn bò nạc áp chảo với cơm gạo lứt và rau củ hấp.', 'https://images.pexels.com/photos/31387548/pexels-photo-31387548.jpeg?auto=compress&cs=tinysrgb&w=800', 82000, 610, 40, 72, 18, 'CUT', NULL, TRUE)
 ) AS sample (name, category_name, description, image_url, price, calories, protein_g, carbs_g, fat_g,
     goal_type, allergen_info, is_available)
 JOIN meal_categories AS category ON category.name = sample.category_name
 WHERE NOT EXISTS (SELECT 1 FROM meals WHERE meals.name = sample.name);
+
+UPDATE meals
+SET calories = 626, protein_g = 50
+WHERE name = 'Phở bò thăn nhiều thịt';
 
 INSERT INTO meal_customization_options (
     meal_id, name, price_adjustment, calories_adjustment, protein_g_adjustment, carbs_g_adjustment, fat_g_adjustment
@@ -52,6 +59,11 @@ FROM (VALUES
     ('Poke bowl cá hồi', 'Up-size 100g cá hồi', 45000, 206, 20, 0, 14),
     ('Cơm gà teriyaki gạo lứt', 'Thêm 100g cơm gạo lứt', 10000, 111, 2.5, 23, 1),
     ('Cá thu nướng sốt cà chua', 'Thêm 100g cơm gạo lứt', 10000, 111, 2.5, 23, 1),
+    ('Cơm gà nướng gạo lứt', 'Thêm 100g cơm gạo lứt', 10000, 111, 2.5, 23, 1),
+    ('Cá hồi áp chảo cơm gạo lứt', 'Thêm 100g cơm gạo lứt', 10000, 111, 2.5, 23, 1),
+    ('Cơm gà nướng gạo lứt', 'Up-size 50g ức gà', 20000, 80, 16, 0, 2),
+    ('Bò nạc cơm gạo lứt', 'Up-size 50g thăn bò', 25000, 95, 15, 0, 4),
+    ('Ức gà áp chảo khoai lang', 'Thêm 100g khoai lang', 8000, 86, 1.6, 20.1, 0.1),
     ('Phở bò thăn nhiều thịt', 'Thêm 100g thịt bò', 35000, 200, 29, 0, 9),
     ('Bò bít tết khoai tây nướng', 'Đổi sang khoai lang', 0, -40, 0, 2, -5)
 ) AS sample (meal_name, name, price, calories, protein_g, carbs_g, fat_g)

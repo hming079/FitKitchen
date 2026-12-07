@@ -20,8 +20,8 @@ import heroImage from "@/assets/fitfuel-meal-hero.jpg";
 export const Route = createFileRoute("/signup")({
   head: () => ({
     meta: [
-      { title: "Create your account | FitFuel Kitchen" },
-      { name: "description", content: "Create a FitFuel Kitchen customer account." },
+      { title: "Create your account | Fit Kitchen" },
+      { name: "description", content: "Create a Fit Kitchen customer account." },
       { name: "robots", content: "noindex, nofollow, noarchive" },
     ],
   }),
@@ -76,13 +76,13 @@ function SignupPage() {
           <Link
             to="/"
             className="flex w-fit items-center gap-2.5"
-            aria-label="Back to FitFuel home"
+            aria-label="Back to Fit Kitchen home"
           >
             <span className="grid size-9 place-items-center rounded-sm bg-brand-highlight text-brand-highlight-foreground">
               <Leaf size={19} aria-hidden="true" />
             </span>
             <span className="font-display text-lg font-bold">
-              fitfuel<span className="text-coral">.</span>
+              fit kitchen<span className="text-coral">.</span>
             </span>
           </Link>
           <div className="max-w-lg py-5 sm:py-8 lg:py-10">
@@ -112,7 +112,7 @@ function SignupPage() {
                 <UserRound size={18} aria-hidden="true" />
               </div>
               <p className="mb-2 text-sm font-bold uppercase tracking-[.14em] text-muted-foreground">
-                Join FitFuel
+                Join Fit Kitchen
               </p>
               <h2 className="font-display text-3xl font-bold tracking-[-.04em]">
                 Create your account.
@@ -209,7 +209,7 @@ function SignupPage() {
             </p>
           </div>
           <div className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
-            <span>© 2026 FitFuel Kitchen</span>
+            <span>© 2026 Fit Kitchen</span>
             <span>Good food for your next great thing.</span>
           </div>
         </section>
