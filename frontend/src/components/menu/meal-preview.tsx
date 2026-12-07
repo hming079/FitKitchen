@@ -94,21 +94,21 @@ export function MealPreview({
     <div className="mt-6 space-y-6">
       <section aria-labelledby="meal-nutrition">
         <h2 id="meal-nutrition" className="mb-2 font-display text-xl font-semibold">
-          Price and nutrition
+          Giá và dinh dưỡng
         </h2>
         <div className="rounded-lg border border-border bg-card text-card-foreground">
           <Table aria-labelledby="meal-nutrition" className="tabular-nums">
             <TableHeader className="bg-muted">
               <TableRow>
                 <TableHead scope="col" className="pl-3">
-                  Per meal
+                  Cho một bữa ăn
                 </TableHead>
                 <TableHead scope="col" className="text-right">
-                  Original
+                  Gốc
                 </TableHead>
                 {chosen.length > 0 && (
                   <TableHead scope="col" className="pr-3 text-right">
-                    Customized
+                    Điều chỉnh
                   </TableHead>
                 )}
               </TableRow>
@@ -132,7 +132,7 @@ export function MealPreview({
         </div>
         {chosen.length > 0 && (
           <p role="status" className="sr-only">
-            Customized per meal.{" "}
+            Điều chỉnh bữa ăn.{" "}
             {totals.map(({ label, customized }) => `${label} ${customized}`).join(", ")}
           </p>
         )}
@@ -140,7 +140,7 @@ export function MealPreview({
       {meal.is_available === true && (
         <section aria-labelledby="meal-options">
           <h2 id="meal-options" className="font-display text-xl font-semibold">
-            Customize your portion
+            Điều chỉnh khẩu phần
           </h2>
           {customizePortion && (
             <div className="mt-3 max-w-sm">
@@ -175,7 +175,7 @@ export function MealPreview({
           )}
           {query.isSuccess && options.length === 0 && (
             <p className="mt-2 text-sm text-muted-foreground">
-              No customization options for this meal.
+              Không thể điều chỉnh khẩu phần cho món ăn này.
             </p>
           )}
           {options.length > 0 && (
