@@ -22,8 +22,7 @@ import {
   Users,
   UtensilsCrossed,
 } from "lucide-react";
-import { useState } from "react";
-import { PromotionManager } from "@/components/admin/promotion-manager";
+import { useState, type ReactNode } from "react";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
