@@ -64,7 +64,7 @@ const availabilityChoices = [
 export function AvailabilityFilter({ state }: { state: ReturnType<typeof useCatalogFilters> }) {
   return (
     <CatalogSelect
-      label="Sales status"
+      label="Trạng thái bán"
       value={state.filters.available}
       onValueChange={state.setAvailable}
       options={availabilityChoices}

@@ -163,7 +163,7 @@ function MealPage() {
                 </AlertDescription>
               </Alert>
             )}
-            <MealPreview key={meal.id} meal={meal} customizePortion />
+            <MealPreview key={meal.id} meal={meal} />
           </div>
         </article>
       ) : (

@@ -23,7 +23,7 @@ const mealFilters = {
 };
 
 class MealService {
-    list(filters) {
+    async list(filters) {
         const values = [];
         const conditions = [];
 
@@ -34,10 +34,35 @@ class MealService {
             conditions.push(`${expression} $${values.length}`);
         }
 
-        return listPage({
+        const page = await listPage({
             table: "meals", columns: mealColumns, conditions, values,
             order: mealSorts[filters.sort], page: filters.page, page_size: filters.page_size
         });
+        const mealIds = page.data.map(meal => String(meal.id));
+        if (mealIds.length === 0) return page;
+
+        const { rows: options } = await pool.query(
+            `SELECT id, meal_id, name, description, price_adjustment, calories_adjustment,
+                    protein_g_adjustment, carbs_g_adjustment, fat_g_adjustment, is_available
+             FROM meal_customization_options
+             WHERE meal_id = ANY($1::bigint[]) AND is_available = TRUE
+             ORDER BY meal_id, id`,
+            [mealIds]
+        );
+        const optionsByMeal = new Map();
+        for (const option of options) {
+            const mealId = String(option.meal_id);
+            const choices = optionsByMeal.get(mealId) || [];
+            choices.push({ ...option, id: String(option.id), meal_id: mealId });
+            optionsByMeal.set(mealId, choices);
+        }
+        return {
+            ...page,
+            data: page.data.map(meal => ({
+                ...meal,
+                customization_options: optionsByMeal.get(String(meal.id)) || []
+            }))
+        };
     }
 
     async findById(id) {

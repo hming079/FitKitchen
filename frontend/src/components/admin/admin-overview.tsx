@@ -124,36 +124,22 @@ export function AdminOverview({ onOrders }: { onOrders: () => void }) {
 
   const stats = summary && [
     {
-      title: "Daily revenue",
+      title: "Doanh thu ngày",
       value: formatOrderAmount(summary.daily_revenue),
       note: `Yesterday: ${formatOrderAmount(summary.previous_daily_revenue)}`,
     },
-    {
-      title: "Period revenue",
-      value: formatOrderAmount(summary.period_revenue),
-      note: periodLabel,
-    },
-    { title: "Pending orders", value: summary.pending_orders },
+    { title: "Đơn hàng đang chờ", value: summary.pending_orders },
     { title: "Active subscriptions", value: summary.active_subscriptions },
     {
-      title: "Subscription renewal rate",
-      value: summary.renewal_rate === null ? "No ended subscribers" : `${summary.renewal_rate}%`,
-      note:
-        summary.renewal_rate === null
-          ? "No paid subscriptions ended in this period."
-          : `${summary.renewed_customers} of ${summary.renewal_eligible_customers} ended customers · new paid plan within 7 days`,
-      progress: summary.renewal_rate === null ? null : Number(summary.renewal_rate),
-    },
-    {
-      title: "Top meal",
+      title: "Top món ăn của tuần",
       value: summary.top_meal?.name ?? "No meals ordered",
       note:
         summary.top_meal &&
         `${summary.top_meal.quantity} ${summary.top_meal.quantity === 1 ? "serving" : "servings"} · ${summary.top_meal.order_count} ${summary.top_meal.order_count === 1 ? "order" : "orders"}${summary.top_meal.revenue ? ` · ${formatOrderAmount(summary.top_meal.revenue)}` : ""}`,
     },
-    { title: "Order deliveries today", value: summary.deliveries_today },
+    { title: "Giao hàng hôm nay", value: summary.deliveries_today },
     {
-      title: "Average order value",
+      title: "Giá trị trung bình",
       value:
         summary.average_order_value === null
           ? "No paid orders"
@@ -273,45 +259,33 @@ export function AdminOverview({ onOrders }: { onOrders: () => void }) {
               </div>
             ))}
           </dl>
-          <section
-            aria-labelledby="sales-title"
-            className="min-w-0 rounded-lg border border-border bg-card p-5 text-card-foreground"
-          >
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <h2 id="sales-title" className="font-semibold">
-                  Sales overview
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {activeGroupBy === "month"
-                    ? "Paid orders grouped by month"
-                    : "Paid orders grouped by day"}
-                </p>
-              </div>
-              <p className="text-sm">
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <section
+              aria-labelledby="sales-title"
+              className="min-w-0 rounded-lg border border-border bg-card p-5 text-card-foreground"
+            >
+              <h2 id="sales-title" className="font-semibold">
+                Tổng quan bán hàng
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">Đơn hàng đã thanh toán theo ngày</p>
+              <p className="mt-4 text-sm">
                 Period total{" "}
                 <strong className="tabular-nums">
                   {formatOrderAmount(summary.period_revenue)}
                 </strong>
               </p>
-            </div>
-            {chartMax === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">No revenue in this period.</p>
-            ) : (
-              <div
-                className="mt-4 overflow-x-auto"
-                role="region"
-                aria-label={
-                  activeGroupBy === "month" ? "Monthly revenue chart" : "Daily revenue chart"
-                }
-                tabIndex={0}
-              >
-                <ol className="flex min-w-max gap-2">
-                  {summary.revenue_series.map(({ date, revenue, orders }) => {
-                    const numericRevenue = Math.max(0, Number(revenue));
-                    const heightPct = (numericRevenue / chartMax) * 100;
-                    return (
-                      <li key={date} className="min-w-16 flex-1 text-center text-xs">
+              {chartMax === 0 ? (
+                <p className="mt-4 text-sm text-muted-foreground">Không doanh thu trong kì này</p>
+              ) : (
+                <div
+                  className="mt-4 overflow-x-auto"
+                  role="region"
+                  aria-label="Daily revenue chart"
+                  tabIndex={0}
+                >
+                  <ol className="flex min-w-max gap-2">
+                    {summary.revenue_series.map(({ date, revenue }) => (
+                      <li key={date} className="min-w-14 flex-1 text-center text-xs">
                         <div
                           aria-hidden="true"
                           className="flex h-36 items-end justify-center border-b border-border"
@@ -405,10 +379,10 @@ export function AdminOverview({ onOrders }: { onOrders: () => void }) {
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4 sm:px-5">
                 <h2 id="recent-orders-title" className="font-semibold">
-                  Recent orders
+                  Đơn hàng gần đây
                 </h2>
-                <Button variant="outline" className="min-h-11" onClick={onOrders}>
-                  View all orders
+                <Button variant="outline" onClick={onOrders}>
+                  Xem tất cả các đơn hàng
                 </Button>
               </div>
               {summary.recent_orders.length === 0 ? (

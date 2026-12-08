@@ -28,8 +28,8 @@ import { PromotionManager } from "@/components/admin/promotion-manager";
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Operations | Fit Kitchen" },
-      { name: "description", content: "Fit Kitchen operations dashboard." },
+      { title: "Vận hành | Fit Kitchen" },
+      { name: "description", content: "Bảng điều khiển vận hành Fit Kitchen." },
       { name: "robots", content: "noindex, nofollow, noarchive" },
     ],
   }),
@@ -37,14 +37,23 @@ export const Route = createFileRoute("/admin")({
 });
 
 type View = "Overview" | "Orders" | "Meals" | "Promotions" | "Customers" | "Subscriptions";
-const nav: { name: View; icon: typeof LayoutDashboard }[] = [
-  { name: "Overview", icon: LayoutDashboard },
-  { name: "Orders", icon: ClipboardList },
-  { name: "Meals", icon: UtensilsCrossed },
-  { name: "Promotions", icon: BadgePercent },
-  { name: "Customers", icon: Users },
-  { name: "Subscriptions", icon: Boxes },
+const nav: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "Overview", label: "Tổng quan", icon: LayoutDashboard },
+  { id: "Orders", label: "Đơn hàng", icon: ClipboardList },
+  { id: "Meals", label: "Món ăn", icon: UtensilsCrossed },
+  { id: "Promotions", label: "Khuyến mãi", icon: BadgePercent },
+  { id: "Customers", label: "Khách hàng", icon: Users },
+  { id: "Subscriptions", label: "Gói đăng ký", icon: Boxes },
 ];
+
+const viewLabels: Record<View, string> = {
+  Overview: "Tổng quan",
+  Orders: "Đơn hàng",
+  Meals: "Món ăn",
+  Promotions: "Khuyến mãi",
+  Customers: "Khách hàng",
+  Subscriptions: "Gói đăng ký",
+};
 
 function AdminRoute() {
   return <AdminAccess>{(user) => <AdminPage key={user.id} user={user} />}</AdminAccess>;
@@ -70,41 +79,41 @@ function AdminPage({ user }: { user: Session }) {
         </div>
         <div>
           <div className="font-display text-[17px] font-bold tracking-[-.04em]">
-            bepfit<span className="text-muted-foreground">.</span>
+            Fit Kitchen<span className="text-muted-foreground">.</span>
           </div>
           <div className="text-[14px] font-semibold uppercase tracking-[.17em] text-muted-foreground">
-            Kitchen operations
+            Vận hành bếp
           </div>
         </div>
       </div>
       <div className="px-4 pt-6">
         <div className="mb-2 px-3 text-[14px] font-bold uppercase tracking-[.16em] text-muted-foreground">
-          Workspace
+          Không gian làm việc
         </div>
-        <nav className="space-y-1" aria-label="Admin navigation">
-          {nav.map(({ name, icon: Icon }) => (
+        <nav className="space-y-1" aria-label="Điều hướng quản trị">
+          {nav.map(({ id, label, icon: Icon }) => (
             <button
-              key={name}
+              key={id}
               onClick={() => {
-                onNavigate(name);
+                onNavigate(id);
               }}
-              className={`group flex h-10 w-full items-center gap-3 rounded-sm px-3 text-left text-[13px] font-medium transition-colors ${view === name ? "bg-brand-highlight text-brand-highlight-foreground" : "text-muted-foreground hover:bg-secondary hover:text-muted-foreground"}`}
+              className={`group flex h-10 w-full items-center gap-3 rounded-sm px-3 text-left text-[13px] font-medium transition-colors ${view === id ? "bg-brand-highlight text-brand-highlight-foreground" : "text-muted-foreground hover:bg-secondary hover:text-muted-foreground"}`}
             >
               <Icon size={17} strokeWidth={1.8} />
-              <span>{name}</span>
+              <span>{label}</span>
             </button>
           ))}
         </nav>
       </div>
       <div className="mt-8 px-4">
         <div className="mb-2 px-3 text-[14px] font-bold uppercase tracking-[.16em] text-muted-foreground">
-          Workspace
+          Hệ thống
         </div>
         <button
-          onClick={() => toast("Settings are part of the connected admin rollout")}
+          onClick={() => toast("Tính năng cài đặt nằm trong lộ trình triển khai quản trị kết nối")}
           className="flex h-10 w-full items-center gap-3 rounded-sm px-3 text-[13px] font-medium text-muted-foreground hover:bg-secondary"
         >
-          <Settings2 size={17} strokeWidth={1.8} /> Settings
+          <Settings2 size={17} strokeWidth={1.8} /> Cài đặt
         </button>
       </div>
       <div className="mt-auto px-4 pb-4">
@@ -114,12 +123,12 @@ function AdminPage({ user }: { user: Session }) {
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-xs font-semibold">{user.full_name}</div>
-            <div className="text-[14px] text-muted-foreground">Kitchen admin</div>
+            <div className="text-[14px] text-muted-foreground">Quản trị viên bếp</div>
           </div>
           <button
             type="button"
-            aria-label="Sign out"
-            title="Sign out"
+            aria-label="Đăng xuất"
+            title="Đăng xuất"
             onClick={signOut}
             className="rounded-sm p-2 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -147,11 +156,11 @@ function AdminPage({ user }: { user: Session }) {
               }
             </AdminMobileNavigation>
             <div className="hidden items-center gap-2 text-[13px] text-muted-foreground sm:flex">
-              <span>Kitchen</span>
+              <span>Bếp</span>
               <ChevronRight size={13} />
-              <span className="font-medium text-muted-foreground">{view}</span>
+              <span className="font-medium text-muted-foreground">{viewLabels[view]}</span>
             </div>
-            <div className="sm:hidden text-sm font-semibold">{view}</div>
+            <div className="sm:hidden text-sm font-semibold">{viewLabels[view]}</div>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <div className="grid size-8 place-items-center rounded-full bg-secondary text-[14px] font-bold text-muted-foreground">
@@ -163,7 +172,7 @@ function AdminPage({ user }: { user: Session }) {
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="font-display text-[26px] font-semibold tracking-[-.045em] sm:text-[30px]">
-                {view}
+                {viewLabels[view]}
               </h1>
               <p className="mt-1 text-[14px] text-muted-foreground">{descriptions[view]}</p>
             </div>
@@ -171,13 +180,17 @@ function AdminPage({ user }: { user: Session }) {
           {view === "Overview" && <AdminOverview onOrders={() => setView("Orders")} />}
           {view === "Orders" && <AdminOrders />}
           {view === "Meals" && <CatalogManager />}
-          {view === "Promotions" && <PromotionManager />}
+          {view === "Promotions" && (
+            <Panel title="Mã giảm giá" sub="Danh sách mã giảm giá mẫu.">
+              <Promotions />
+            </Panel>
+          )}
           {view === "Customers" && <CustomerDirectory />}
           {view === "Subscriptions" && <SubscriptionManager />}
           <div className="mt-6 flex items-center justify-between text-[14px] text-muted-foreground">
             <span>© 2026 FitKitchen</span>
             <Button variant="ghost" onClick={signOut}>
-              Sign out
+              Đăng xuất
             </Button>
           </div>
         </main>
@@ -196,10 +209,114 @@ function AdminPage({ user }: { user: Session }) {
 }
 
 const descriptions: Record<View, string> = {
-  Overview: "Track sales and daily kitchen operations.",
-  Orders: "Review deliveries and update fulfillment status.",
-  Meals: "Manage meals, categories and product inventory.",
-  Promotions: "Manage discounts and seasonal offers.",
-  Customers: "Find customers, review their history and manage account access.",
-  Subscriptions: "Configure subscription plans and gifts, and manage active subscribers.",
+  Overview: "Theo dõi doanh số và hoạt động vận hành bếp hằng ngày.",
+  Orders: "Kiểm tra giao hàng và cập nhật trạng thái xử lý đơn.",
+  Meals: "Quản lý món ăn, danh mục và tồn kho sản phẩm.",
+  Promotions: "Quản lý chương trình giảm giá và ưu đãi theo mùa.",
+  Customers: "Tìm kiếm khách hàng, xem lịch sử mua hàng và quản lý quyền truy cập tài khoản.",
+  Subscriptions: "Cấu hình các gói đăng ký, quà tặng và quản lý người đăng ký đang hoạt động.",
 };
+
+function Panel({
+  title,
+  sub,
+  right,
+  children,
+}: {
+  title: string;
+  sub: string;
+  right?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-sm border border-[#e9ede7] bg-white shadow-[0_2px_9px_rgba(35,52,37,.025)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0eb] px-4 py-4 sm:px-5">
+        <div>
+          <h2 className="text-[13px] font-semibold">{title}</h2>
+          <p className="mt-1 text-[14px] text-[#97a097]">{sub}</p>
+        </div>
+        {right}
+      </div>
+      {children}
+    </section>
+  );
+}
+function DataTable({
+  headers,
+  children,
+  min = "720px",
+}: {
+  headers: string[];
+  children: ReactNode;
+  min?: string;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left" style={{ minWidth: min }}>
+        <thead>
+          <tr className="border-b border-[#edf0eb] bg-[#fafbf9]">
+            {headers.map((h) => (
+              <th
+                key={h}
+                className="px-4 py-3 text-[13px] font-semibold uppercase tracking-[.1em] text-[#9aa49b] sm:px-5"
+              >
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[#f0f2ee]">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+function Promotions() {
+  const [rows, setRows] = useState([
+    { code: "WELCOME15", type: "Phần trăm", value: "15%", min: "$25.00", active: true, used: 128 },
+    { code: "FUEL10", type: "Phần trăm", value: "10%", min: "$20.00", active: true, used: 84 },
+    {
+      code: "FITNESS5",
+      type: "Số tiền cố định",
+      value: "$5.00",
+      min: "$35.00",
+      active: false,
+      used: 42,
+    },
+    { code: "COMBO20", type: "Phần trăm", value: "20%", min: "$60.00", active: true, used: 26 },
+  ]);
+  return (
+    <DataTable
+      headers={["Mã", "Loại giảm giá", "Giá trị", "Đơn tối thiểu", "Lượt sử dụng", "Kích hoạt"]}
+      min="760px"
+    >
+      {rows.map((r) => (
+        <tr key={r.code} className="hover:bg-[#fbfcfa]">
+          <td className="px-4 py-4 sm:px-5">
+            <span className="rounded-md border border-dashed border-[#dce5d5] bg-[#f8faf6] px-2 py-1 font-mono text-[14px] font-bold tracking-wide text-[#547247]">
+              {r.code}
+            </span>
+          </td>
+          <td className="px-4 py-4 text-[14px] text-[#778379]">{r.type}</td>
+          <td className="px-4 py-4 text-[13px] font-semibold">{r.value}</td>
+          <td className="px-4 py-4 text-[14px] text-[#778379]">{r.min}</td>
+          <td className="px-4 py-4 text-[14px] text-[#778379]">{r.used} lượt</td>
+          <td className="px-4 py-4">
+            <button
+              aria-label={`${r.active ? "Tắt" : "Bật"} ${r.code}`}
+              onClick={() =>
+                setRows((all) =>
+                  all.map((x) => (x.code === r.code ? { ...x, active: !x.active } : x)),
+                )
+              }
+              className={`flex h-5 w-9 items-center rounded-full p-0.5 transition ${r.active ? "bg-[#648b4e]" : "bg-[#d7ddd5]"}`}
+            >
+              <span
+                className={`size-4 rounded-full bg-white shadow-sm transition-transform ${r.active ? "translate-x-4" : "translate-x-0"}`}
+              />
+            </button>
+          </td>
+        </tr>
+      ))}
+    </DataTable>
+  );
+}

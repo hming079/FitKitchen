@@ -300,12 +300,6 @@ export function CartDrawer() {
                         {item.customizations.map(({ name }) => name).join(", ")}
                       </p>
                     )}
-                    {item.extra_grams > 0 && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Extra portion request: +{item.extra_grams} g. This gram request does not
-                        change the price or nutrition.
-                      </p>
-                    )}
                     <p className="mt-1 text-sm font-semibold">{money.format(item.unit_price)}</p>
                     <div className="mt-3 flex items-center gap-1">
                       <Button

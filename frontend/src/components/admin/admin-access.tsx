@@ -38,24 +38,24 @@ export function AdminAccess({ children }: { children: (user: Session) => ReactNo
   if (session.isPending && !invalid)
     return (
       <main className="p-6">
-        <p role="status">Checking your session…</p>
+        <p role="status">Đang kiểm tra phiên đăng nhập…</p>
       </main>
     );
   if (invalid || session.isError || session.data?.data.role !== "ADMIN") {
     const message =
-      invalid || session.error?.message || "This area is available to administrators only.";
+      invalid || session.error?.message || "Khu vực này chỉ dành cho quản trị viên.";
     return (
       <main className="mx-auto max-w-lg space-y-5 p-6 text-foreground">
-        <h1 className="font-display text-2xl font-semibold">Admin access</h1>
+        <h1 className="font-display text-2xl font-semibold">Quyền truy cập quản trị</h1>
         <Alert variant="destructive">
           <AlertDescription>{message}</AlertDescription>
         </Alert>
         <p className="text-sm text-muted-foreground">
-          Sign in with an administrator account to open this workspace.
+          Vui lòng đăng nhập bằng tài khoản quản trị viên để mở không gian làm việc này.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button asChild>
-            <Link to="/login">Sign in</Link>
+            <Link to="/login">Đăng nhập</Link>
           </Button>
           <Button
             variant="outline"
@@ -64,10 +64,10 @@ export function AdminAccess({ children }: { children: (user: Session) => ReactNo
               void session.refetch();
             }}
           >
-            Check session again
+            Kiểm tra lại phiên
           </Button>
           <Button asChild variant="ghost">
-            <Link to="/">Back to home</Link>
+            <Link to="/">Quay lại trang chủ</Link>
           </Button>
         </div>
       </main>
