@@ -102,9 +102,9 @@ function MealEditor({
         };
         return meal
           ? catalogApi.updateMeal(meal.id, {
-              ...fields,
-              ...availabilityPatch(meal.is_available, available),
-            })
+            ...fields,
+            ...availabilityPatch(meal.is_available, available),
+          })
           : catalogApi.createMeal({ ...fields, is_available: available });
       }}
     >
@@ -223,7 +223,7 @@ export function MealCatalog() {
       <div className="space-y-4 p-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="catalog-meals" className="text-base font-semibold">
-            Meal listings
+            Danh sách món ăn
           </h2>
           <Button
             data-catalog-add
@@ -231,19 +231,19 @@ export function MealCatalog() {
             disabled={!categories.isSuccess}
             onClick={() => setEditor({})}
           >
-            Add meal
+            Thêm món ăn
           </Button>
         </div>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
           <CatalogInput
-            label="Search meals"
+            label="Tìm món ăn"
             type="search"
             value={state.input}
             maxLength={200}
             onChange={(event) => state.setInput(event.target.value)}
           />
           <CatalogSelect
-            label="Category"
+            label="Phân loại"
             value={category}
             disabled={!categories.isSuccess}
             options={[allCategories, ...categoryItems.map(categoryChoice)]}
@@ -253,7 +253,7 @@ export function MealCatalog() {
             }}
           />
           <CatalogSelect
-            label="Goal"
+            label="Mục tiêu"
             value={goal}
             options={[{ value: "all", label: "All goals" }, ...goalChoices]}
             onValueChange={(value) => {

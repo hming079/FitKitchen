@@ -35,22 +35,22 @@ export function AdminOverview({ onOrders }: { onOrders: () => void }) {
   const summary = overview.data?.data;
   const stats = summary && [
     {
-      title: "Daily revenue",
+      title: "Doanh thu ngày",
       value: formatOrderAmount(summary.daily_revenue),
       note: `Yesterday: ${formatOrderAmount(summary.previous_daily_revenue)}`,
     },
-    { title: "Pending orders", value: summary.pending_orders },
+    { title: "Đơn hàng đang chờ", value: summary.pending_orders },
     { title: "Active subscriptions", value: summary.active_subscriptions },
     {
-      title: "Top meal this week",
+      title: "Top món ăn của tuần",
       value: summary.top_meal?.name ?? "No meals ordered",
       note:
         summary.top_meal &&
         `${summary.top_meal.quantity} ${summary.top_meal.quantity === 1 ? "serving" : "servings"} · ${summary.top_meal.order_count} ${summary.top_meal.order_count === 1 ? "order" : "orders"}`,
     },
-    { title: "Order deliveries today", value: summary.deliveries_today },
+    { title: "Giao hàng hôm nay", value: summary.deliveries_today },
     {
-      title: "Average order value",
+      title: "Giá trị trung bình",
       value:
         summary.average_order_value === null
           ? "No paid orders"
@@ -113,9 +113,9 @@ export function AdminOverview({ onOrders }: { onOrders: () => void }) {
               className="min-w-0 rounded-lg border border-border bg-card p-5 text-card-foreground"
             >
               <h2 id="sales-title" className="font-semibold">
-                Sales overview
+                Tổng quan bán hàng
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">Paid orders by order date</p>
+              <p className="mt-1 text-sm text-muted-foreground">Đơn hàng đã thanh toán theo ngày</p>
               <p className="mt-4 text-sm">
                 Period total{" "}
                 <strong className="tabular-nums">
@@ -123,7 +123,7 @@ export function AdminOverview({ onOrders }: { onOrders: () => void }) {
                 </strong>
               </p>
               {chartMax === 0 ? (
-                <p className="mt-4 text-sm text-muted-foreground">No revenue in this period.</p>
+                <p className="mt-4 text-sm text-muted-foreground">Không doanh thu trong kì này</p>
               ) : (
                 <div
                   className="mt-4 overflow-x-auto"
@@ -166,10 +166,10 @@ export function AdminOverview({ onOrders }: { onOrders: () => void }) {
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
                 <h2 id="recent-orders-title" className="font-semibold">
-                  Recent orders
+                  Đơn hàng gần đây
                 </h2>
                 <Button variant="outline" onClick={onOrders}>
-                  View all orders
+                  Xem tất cả các đơn hàng
                 </Button>
               </div>
               {summary.recent_orders.length === 0 ? (

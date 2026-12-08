@@ -88,11 +88,11 @@ export function CustomerDirectory() {
       <div className="rounded-lg border border-border bg-card text-card-foreground">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border p-4 sm:p-5">
           <h2 id="customer-directory-title" className="text-base font-semibold">
-            Customer directory
+            Danh mục khách hàng
           </h2>
           <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row">
             <div className="space-y-2 sm:w-64">
-              <Label htmlFor="customer-search">Search customers</Label>
+              <Label htmlFor="customer-search">Tìm khách hàng</Label>
               <Input
                 id="customer-search"
                 type="search"
@@ -104,7 +104,7 @@ export function CustomerDirectory() {
               />
             </div>
             <div className="space-y-2 sm:w-44">
-              <Label htmlFor="customer-status">Account status</Label>
+              <Label htmlFor="customer-status">Trạng thái tài khoản</Label>
               <Select
                 value={status}
                 onValueChange={(value) => {
@@ -116,9 +116,9 @@ export function CustomerDirectory() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All accounts</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="locked">Locked</SelectItem>
+                  <SelectItem value="all">Tất cả tài khoản</SelectItem>
+                  <SelectItem value="active">Hoạt động</SelectItem>
+                  <SelectItem value="locked">Khóa</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -147,7 +147,7 @@ export function CustomerDirectory() {
             <div className="hidden md:block">
               <Table>
                 <TableCaption className="sr-only">
-                  Customer contact details, fitness goals and account status
+                  Thông tin liên lạc khách hàng, mục tiêu tập luyện và trạng thái tài khoản
                 </TableCaption>
                 <TableHeader>
                   <TableRow className="bg-muted hover:bg-muted">

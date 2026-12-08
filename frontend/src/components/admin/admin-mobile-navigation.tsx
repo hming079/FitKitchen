@@ -32,7 +32,7 @@ export function AdminMobileNavigation({
           variant="ghost"
           size="icon"
           className="size-11 lg:hidden"
-          aria-label="Open navigation"
+          aria-label="Mở điều hướng"
         >
           <Menu size={20} aria-hidden />
         </Button>
@@ -41,9 +41,9 @@ export function AdminMobileNavigation({
         side="left"
         className="flex w-[min(18rem,100%)] flex-col gap-0 overflow-y-auto bg-card p-0 text-card-foreground sm:max-w-none"
       >
-        <SheetTitle className="sr-only">Admin navigation</SheetTitle>
+        <SheetTitle className="sr-only">Điều hướng quản trị</SheetTitle>
         <SheetDescription className="sr-only">
-          Choose a kitchen operations section.
+          Chọn mục vận hành bếp.
         </SheetDescription>
         {children(() => setOpen(false))}
       </SheetContent>
