@@ -29,7 +29,7 @@ export function PortionGramsControl({
           label: "Khẩu phần thêm (g)",
           decrease: "Giảm khẩu phần thêm",
           increase: "Tăng khẩu phần thêm",
-          hint: `Có thể thêm tối đa ${MAX_EXTRA_GRAMS} g, mỗi bước ${EXTRA_GRAMS_STEP} g.`,
+          hint: `Thêm tối đa ${MAX_EXTRA_GRAMS} g theo mức ${EXTRA_GRAMS_STEP} g.`,
           error: `Nhập bội số của ${EXTRA_GRAMS_STEP} từ 0 đến ${MAX_EXTRA_GRAMS} g.`,
         }
       : {

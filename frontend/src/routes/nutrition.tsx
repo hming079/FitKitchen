@@ -347,7 +347,6 @@ function NutritionPage() {
                                 )}
                                 <MenuMealCard
                                   meal={meal}
-                                  customizePortion
                                   language="vi"
                                   recommendationScore={meal.recommendation_score}
                                   selectedForTargets={selectedMeals.has(meal.id)}

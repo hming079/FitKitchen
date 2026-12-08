@@ -24,6 +24,18 @@ const categorySchema = categoryRecord.extend({
   meal_count: z.number().int().nonnegative(),
   total_meal_count: z.number().int().nonnegative(),
 });
+const optionSchema = z.object({
+  id,
+  meal_id: id,
+  name: z.string(),
+  description: text,
+  price_adjustment: numeric,
+  calories_adjustment: numeric,
+  protein_g_adjustment: numeric,
+  carbs_g_adjustment: numeric,
+  fat_g_adjustment: numeric,
+  is_available: availability,
+});
 const mealSchema = z.object({
   id,
   category_id: id.nullable(),
@@ -39,18 +51,7 @@ const mealSchema = z.object({
   goal_type: goalType.nullable(),
   allergen_info: text,
   is_available: availability,
-});
-const optionSchema = z.object({
-  id,
-  meal_id: id,
-  name: z.string(),
-  description: text,
-  price_adjustment: numeric,
-  calories_adjustment: numeric,
-  protein_g_adjustment: numeric,
-  carbs_g_adjustment: numeric,
-  fat_g_adjustment: numeric,
-  is_available: availability,
+  customization_options: z.array(optionSchema).optional(),
 });
 const productSchema = z.object({
   id,
