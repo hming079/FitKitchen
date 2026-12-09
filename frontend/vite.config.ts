@@ -13,11 +13,19 @@ export default defineConfig({
   vite: {
     server: {
       proxy: { "/api": "http://127.0.0.1:3000" },
+      allowedHosts: [
+        "creative-exploration-production-22522394.up.railway.app",
+        ".up.railway.app",
+      ],
+    },
+    preview: {
+      allowedHosts: [
+        "creative-exploration-production-22522394.up.railway.app",
+        ".up.railway.app",
+      ],
     },
   },
   tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
     server: { entry: "server" },
   },
 });
