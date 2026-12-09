@@ -81,6 +81,16 @@ export function AdminOrders() {
     }
   }, [result, page]);
 
+  function handleRangeChange(next: string) {
+    const preset = next as RangePreset;
+    setRange(preset);
+    if (preset === "last_6_months") {
+      setGroupBy("month");
+    } else if (preset === "this_week" || preset === "last_week") {
+      setGroupBy("day");
+    }
+  }
+
   return (
     <section
       aria-labelledby="orders-title"

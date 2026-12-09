@@ -11,7 +11,7 @@ ALTER TABLE user_subscriptions
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_subscriptions_status_check' AND conrelid = 'user_subscriptions'::regclass) THEN
         ALTER TABLE user_subscriptions ADD CONSTRAINT user_subscriptions_status_check
-            CHECK (status IN ('PENDING', 'ACTIVE', 'CANCELLED')) NOT VALID;
+            CHECK (status IN ('PENDING', 'ACTIVE', 'PAUSED', 'CANCELLED', 'COMPLETED')) NOT VALID;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_subscriptions_payment_status_check' AND conrelid = 'user_subscriptions'::regclass) THEN
         ALTER TABLE user_subscriptions ADD CONSTRAINT user_subscriptions_payment_status_check
