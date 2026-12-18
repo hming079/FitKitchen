@@ -26,6 +26,28 @@ const vietnameseMacroLabels = {
   fat_g: "Chất béo",
 } as const;
 
+function addToCartErrorMessage(message: string | null, language: "en" | "vi") {
+  if (language !== "vi") return message ?? "Could not add this meal.";
+  if (message?.startsWith("The server returned an unexpected response.")) {
+    const detail = message.match(/\((.*)\)$/)?.[1];
+    return detail
+      ? `Dữ liệu giỏ hàng không đúng định dạng: ${detail}`
+      : "Dữ liệu giỏ hàng không đúng định dạng. Vui lòng tải lại trang.";
+  }
+  const vietnameseMessages: Record<string, string> = {
+    "Sign in to add meals and view your cart.": "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
+    "A customer account is required to use the cart.": "Cần đăng nhập bằng tài khoản khách hàng để thêm món vào giỏ.",
+    "You do not have access to this area": "Phiên hiện tại không có quyền dùng giỏ hàng. Hãy đăng nhập bằng tài khoản khách hàng.",
+    "A valid session is required": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    "Your session is invalid or expired": "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
+    "Could not reach the server. Please try again.": "Không kết nối được máy chủ. Vui lòng thử lại.",
+    "One or more selected options are no longer available": "Một tùy chọn vừa chọn không còn khả dụng. Vui lòng tải lại trang.",
+    "This meal is no longer available": "Món ăn này hiện không còn khả dụng.",
+    "The server returned an unexpected response. Please try again.": "Máy chủ trả về phản hồi không hợp lệ. Vui lòng thử lại.",
+  };
+  return message ? (vietnameseMessages[message] ?? message) : "Không thể thêm món vào giỏ. Vui lòng thử lại.";
+}
+
 export function MenuMealCard({
   meal,
   recommendationScore,
@@ -89,11 +111,7 @@ export function MenuMealCard({
       setCustomizationOpen(false);
       setSelectedOptionIds(new Set());
     } else {
-      setError(
-        language === "vi"
-          ? "Không thể thêm món vào giỏ. Vui lòng thử lại."
-          : (useCartStore.getState().error ?? "Could not add this meal."),
-      );
+      setError(addToCartErrorMessage(useCartStore.getState().error, language));
     }
   }
 

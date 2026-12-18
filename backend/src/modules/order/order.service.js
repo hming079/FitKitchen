@@ -32,7 +32,7 @@ async function cartData(db, userId) {
     `SELECT ci.id, ci.meal_id, ci.quantity, ci.options, ci.extra_grams,
                 m.name, m.description, m.image_url, m.price, m.calories, m.protein_g, m.carbs_g, m.fat_g,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                    'id', o.id, 'name', o.name, 'price_adjustment', o.price_adjustment,
+                    'id', o.id::text, 'name', o.name, 'price_adjustment', o.price_adjustment,
                     'calories_adjustment', o.calories_adjustment, 'protein_g_adjustment', o.protein_g_adjustment,
                     'carbs_g_adjustment', o.carbs_g_adjustment, 'fat_g_adjustment', o.fat_g_adjustment
                 ) ORDER BY o.id) FROM cart_item_customizations cic
@@ -241,7 +241,7 @@ async function checkout(
       );
     const items = await client.query(
       `SELECT ci.id, ci.meal_id, ci.quantity, ci.extra_grams, m.name, m.price, m.calories, m.protein_g, m.carbs_g, m.fat_g,
-                    COALESCE((SELECT jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name,
+                    COALESCE((SELECT jsonb_agg(jsonb_build_object('id', o.id::text, 'name', o.name,
                         'price_adjustment', o.price_adjustment, 'calories_adjustment', o.calories_adjustment,
                         'protein_g_adjustment', o.protein_g_adjustment, 'carbs_g_adjustment', o.carbs_g_adjustment,
                         'fat_g_adjustment', o.fat_g_adjustment) ORDER BY o.id)
