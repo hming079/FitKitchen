@@ -139,13 +139,13 @@ export function CustomerOrders() {
               className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="font-semibold">
+                <div className="font-semibold">
                   Order #{item.id}{" "}
                   <Badge variant={statusVariant(item.status)} className="ml-2 align-middle">
                     {humanStatus(item.status)}
                   </Badge>
                   <PaymentBadge order={item} className="ml-2 align-middle" />
-                </p>
+                </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Delivery {dates.format(new Date(`${item.delivery_date}T00:00:00Z`))} ·{" "}
                   {paymentMethodText(item)}
