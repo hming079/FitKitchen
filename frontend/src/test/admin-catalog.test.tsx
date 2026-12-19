@@ -106,7 +106,7 @@ function choose(select: HTMLElement, name: string) {
 }
 
 async function fillMeal() {
-  const add = screen.getByRole("button", { name: "Add meal" });
+  const add = screen.getByRole("button", { name: "Thêm món ăn" });
   await waitFor(() => expect(add).toBeEnabled());
   fireEvent.click(add);
   const dialog = screen.getByRole("dialog", { name: "Add meal" });
@@ -134,7 +134,7 @@ it("lists meal goals and VND prices and sends the selected goal filter", async (
   expect(within(row).getByRole("cell", { name: "Cut" })).toBeVisible();
   expect(within(row).getByAltText("")).toHaveAttribute("src", "/images/chicken.jpg");
   expect(row).toHaveTextContent("On sale");
-  choose(screen.getByRole("combobox", { name: "Goal" }), "Cut");
+  choose(screen.getByRole("combobox", { name: "Mục tiêu" }), "Cut");
   await waitFor(() => {
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining("goal_type=CUT"), expect.anything());
   });

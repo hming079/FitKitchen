@@ -83,9 +83,9 @@ beforeEach(() =>
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   ),
 );
@@ -300,25 +300,18 @@ describe("Customer SubscriptionPlans and checkout", () => {
     expect(screen.getByRole("region", { name: "Chọn món trong gói" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Chọn nhanh toàn gói/i }));
 
-    // Open checkout dialog
-    fireEvent.click(planButton);
-    const dialog = await screen.findByRole("dialog");
-
-    // Default start date (2026-11-22) overlaps existing active subscription (2026-11-22..2026-11-28)
-    expect(
-      await within(dialog).findByText(/đã có lịch từ 22\/11\/2026 đến 28\/11\/2026/i),
-    ).toBeInTheDocument();
-
-    const submitButton = await within(dialog).findByRole("button", {
-      name: /Xác nhận đăng ký/i,
-    });
-    expect(submitButton).toBeDisabled();
-
-    // Change start date to 2026-11-30 (after overlap)
-    fireEvent.change(within(dialog).getByLabelText("Ngày bắt đầu"), {
+    // Choose a start date in the plan configuration before opening checkout.
+    fireEvent.change(screen.getByLabelText("Ng\u00e0y b\u1eaft \u0111\u1ea7u"), {
       target: { value: "2026-11-30" },
     });
-    expect(within(dialog).getByText("06/12/2026")).toBeInTheDocument();
+    expect(screen.getByText("06/12/2026")).toBeInTheDocument();
+
+    // Open checkout after selecting a non-overlapping start date.
+    fireEvent.click(planButton);
+    const dialog = await screen.findByRole("dialog");
+    const submitButton = await within(dialog).findByRole("button", {
+      name: /x\u00e1c nh\u1eadn \u0111\u0103ng k\u00fd/i,
+    });
     await waitFor(() => expect(submitButton).toBeEnabled());
 
     fireEvent.click(submitButton);

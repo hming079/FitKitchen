@@ -7,9 +7,10 @@ function requestApi<S extends z.ZodTypeAny>(path: string, schema: S, options: Re
 }
 
 const id = z.string().regex(/^[1-9]\d*$/);
+const optionId = z.union([id, z.number().int().positive().transform(String)]);
 const amount = z.union([z.string(), z.number()]).transform(Number).pipe(z.number().finite());
 const optionSchema = z.object({
-  id,
+  id: optionId,
   name: z.string(),
   price_adjustment: amount,
   calories_adjustment: amount,

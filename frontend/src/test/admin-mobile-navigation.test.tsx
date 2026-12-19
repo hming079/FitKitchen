@@ -13,10 +13,10 @@ it("closes with Escape and restores focus to the menu trigger", async () => {
       {(close) => <button onClick={close}>Customers</button>}
     </AdminMobileNavigation>,
   );
-  const trigger = screen.getByRole("button", { name: "Open navigation" });
+  const trigger = screen.getByRole("button", { name: "Mở điều hướng" });
   trigger.focus();
   fireEvent.click(trigger);
-  await screen.findByRole("dialog", { name: "Admin navigation" });
+  await screen.findByRole("dialog", { name: "Điều hướng quản trị" });
   fireEvent.keyDown(document, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   await waitFor(() => expect(trigger).toHaveFocus());
@@ -28,7 +28,7 @@ it("closes when a navigation item is selected", async () => {
       {(close) => <button onClick={close}>Customers</button>}
     </AdminMobileNavigation>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mở điều hướng" }));
   fireEvent.click(await screen.findByRole("button", { name: "Customers" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
@@ -47,8 +47,8 @@ it("dismisses the mobile modal when the viewport switches to desktop", async () 
       {(close) => <button onClick={close}>Customers</button>}
     </AdminMobileNavigation>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
-  await screen.findByRole("dialog", { name: "Admin navigation" });
+  fireEvent.click(screen.getByRole("button", { name: "Mở điều hướng" }));
+  await screen.findByRole("dialog", { name: "Điều hướng quản trị" });
   act(() => listeners[0]?.({ matches: true } as MediaQueryListEvent));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   cleanup();

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="status requires a boolean, a trimmed reason and an explicit boolean confirmation" time="0.006371" classname="test"/>
+	<testcase name="list query is bounded and rejects invalid filters and pagination" time="0.001009" classname="test"/>
+	<testcase name="role guard fails closed and ownership never trusts the requested user ID" time="0.000793" classname="test"/>
+	<testcase name="signup validation normalizes input and ignores client-supplied privileges" time="0.004744" classname="test"/>
+	<testcase name="signup creates a CUSTOMER and active session in one transaction" time="0.339646" classname="test"/>
+	<testcase name="signup rejects duplicate email and rolls back without creating a session" time="0.158496" classname="test"/>
+	<testcase name="category requires a trimmed, bounded name and allows clearing the description" time="0.017779" classname="test"/>
+	<testcase name="product validates creation and partial updates against database bounds" time="0.001636" classname="test"/>
+	<testcase name="product stock adjustment requires a nonzero integer within its bounds" time="0.001285" classname="test"/>
+	<testcase name="customization validates field limits and preserves negative amounts and false" time="0.001262" classname="test"/>
+	<testcase name="option macro adjustments accept finite signed numbers within each field's bounds" time="0.001905" classname="test"/>
+	<testcase name="meal filters validate ranges, query types, sort and bounded pagination" time="0.006672" classname="test"/>
+	<testcase name="meal amounts accept decimal strings and enforce each numeric column's bounds" time="0.009557" classname="test"/>
+	<testcase name="meal identifiers and category filters require decimal integer syntax" time="0.002339" classname="test"/>
+	<testcase name="catalog search folds Vietnamese accents and escapes LIKE metacharacters" time="0.003813" classname="test"/>
+	<testcase name="meal descriptions and image URLs reject embedded NUL characters but accept null" time="0.002279" classname="test"/>
+	<testcase name="meal accepts valid goals and bounded allergen text, or null to clear either field" time="0.001432" classname="test"/>
+	<testcase name="product list validates exact category and stock filters" time="0.003439" classname="test"/>
+	<testcase name="calculates TDEE and macros whose energy reconciles with the calorie target" time="0.002954" classname="test"/>
+	<testcase name="normalizes independent meal allocations for each nutrition target" time="0.002385" classname="test"/>
+	<testcase name="classifies calorie and macro consistency" time="0.000735" classname="test"/>
+	<testcase name="optimizes a weekly menu, respects constraints and reduces weekly repeats" time="0.019284" classname="test"/>
+	<testcase name="returns NO_MATCH when constraints leave too few suitable meals" time="0.001105" classname="test"/>
+	<testcase name="cart item extra grams accepts bounded 50-gram increments" time="0.015713" classname="test"/>
+	<testcase name="cart item extra grams rejects values outside bounds or increment" time="0.002153" classname="test"/>
+	<testcase name="signData sorts keys, encodes values with + for spaces and skips signature fields" time="0.004830" classname="test"/>
+	<testcase name="sign is stable, independent of key order, and equals HMAC-SHA512 of signData" time="0.003856" classname="test"/>
+	<testcase name="changing any parameter or the secret changes the signature" time="0.004289" classname="test"/>
+	<testcase name="verify accepts a valid signature in any hex case and rejects tampered or malformed ones" time="0.004372" classname="test"/>
+	<testcase name="buildPaymentUrl round-trips: parsed query verifies with the same secret" time="0.001982" classname="test"/>
+	<testcase name="formatVnpDate uses Asia/Ho_Chi_Minh regardless of the server time zone" time="0.115672" classname="test"/>
+	<testcase name="txnRef, orderInfo, clientIp and withoutSignature" time="0.005918" classname="test"/>
+	<testcase name="loadConfig requires every setting and valid URLs" time="0.006076" classname="test"/>
+	<testcase name="vnpAmount converts stored NUMERIC totals to integer VND x 100" time="0.289803" classname="test"/>
+	<testcase name="validateCreatePayment accepts only a positive order_id" time="0.011858" classname="test"/>
+	<testcase name="order checkout validation accepts COD and ONLINE only" time="0.004493" classname="test"/>
+	<testcase name="IPN rejects a bad checksum with 97 before touching the database" time="0.004100" classname="test"/>
+	<testcase name="IPN without payment configuration answers 99" time="0.008094" classname="test"/>
+	<testcase name="IPN controller turns unexpected errors into HTTP 200 RspCode 99" time="0.006998" classname="test"/>
+	<testcase name="return redirect: success, failed and invalid go to the configured result URL only" time="0.004815" classname="test"/>
+	<testcase name="return controller redirects to result=invalid when building the URL throws" time="0.002618" classname="test"/>
+	<testcase name="securityHeaders applies browser hardening headers" time="0.008182" classname="test"/>
+	<testcase name="login rate limiter blocks requests over the configured threshold" time="0.002341" classname="test"/>
+	<testcase name="checkout accepts only known fields, real calendar dates and supported payment methods" time="0.015048" classname="test"/>
+	<testcase name="calendar dates reject impossible days, including leap-year edge cases" time="0.001619" classname="test"/>
+	<testcase name="meal swap requests require a valid slot and replacement and bound optional reasons" time="0.004633" classname="test"/>
+	<testcase name="plan payload requires core fields, bounds numbers and normalizes gifts" time="0.007080" classname="test"/>
+	<testcase name="partial plan updates keep only provided fields and reject empty bodies" time="0.001702" classname="test"/>
+	<testcase name="admin list query is bounded and only accepts known views" time="0.001446" classname="test"/>
+	<testcase name="admin subscription updates allow only confirmation, cancellation and recording payment" time="0.001262" classname="test"/>
+	<testcase name="password verification accepts the original password and rejects another" time="0.616294" classname="test"/>
+	<testcase name="password verification rejects malformed stored hashes" time="0.000712" classname="test"/>
+	<!-- tests 52 -->
+	<!-- suites 0 -->
+	<!-- pass 52 -->
+	<!-- fail 0 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 1669.4457 -->
+</testsuites>

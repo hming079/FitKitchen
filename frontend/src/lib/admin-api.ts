@@ -67,12 +67,17 @@ export async function api<T>(
     );
   }
   const parsed = schema.safeParse(body);
-  if (!parsed.success)
+  if (!parsed.success) {
+    const issueSummary = parsed.error.issues
+      .slice(0, 3)
+      .map((issue) => `${issue.path.join(".") || "response"}: ${issue.message}`)
+      .join("; ");
     throw new ApiError(
-      "The server returned an unexpected response. Please try again.",
+      `The server returned an unexpected response. Please try again. (${issueSummary})`,
       response.status,
       "INVALID_RESPONSE",
     );
+  }
   return parsed.data;
 }
 
