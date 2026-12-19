@@ -73,7 +73,7 @@ function show(path: string) {
 
 it.each([
   ["/account", "/account/orders", "Your orders"],
-  ["/dashboard", "/account/plans", "Your meal subscriptions"],
+  ["/dashboard", "/account/plans", "Gói ăn của bạn"],
 ])("replaces %s with %s", async (from, to, heading) => {
   mockSession(true);
   const history = show(from);
@@ -93,9 +93,9 @@ it.each(accountLinks)("marks %s current in the Account navigation", async (label
     expect(link).toHaveAttribute("href", href);
     expect(link.getAttribute("aria-current")).toBe(name === label ? "page" : null);
   }
-  const header = within(screen.getByRole("navigation", { name: "Main navigation" }));
-  expect(header.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
-  expect(header.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "location");
+  const header = within(screen.getByRole("navigation", { name: "Điều hướng chính" }));
+  expect(header.getByRole("link", { name: "Tài khoản" })).toHaveAttribute("href", "/account");
+  expect(header.getByRole("link", { name: "Tài khoản" })).toHaveAttribute("aria-current", "location");
 });
 
 it.each(accountLinks)("requires sign in for %s", async (_label, path) => {

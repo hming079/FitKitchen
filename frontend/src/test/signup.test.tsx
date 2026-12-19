@@ -46,8 +46,8 @@ it("submits a matching signup and shows a recoverable duplicate-email error", as
   vi.stubGlobal("fetch", fetchMock);
   showSignup();
 
-  fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Jamie Lee" } });
-  fireEvent.change(screen.getByLabelText("Email address"), {
+  fireEvent.change(await screen.findByLabelText("Full name"), { target: { value: "Jamie Lee" } });
+  fireEvent.change(await screen.findByLabelText("Email address"), {
     target: { value: "jamie@example.test" },
   });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });

@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="90" failures="0" errors="0" time="31.1662068">
+    <testsuite name="src/test/account.test.tsx" timestamp="2026-12-19T09:32:27.782Z" hostname="LapTopHming" tests="9" failures="0" errors="0" skipped="0" time="2.5783865">
+        <testcase classname="src/test/account.test.tsx" name="replaces /account with /account/orders" time="0.5600273">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="replaces /dashboard with /account/plans" time="0.1826621">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="marks Orders current in the Account navigation" time="0.403723">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="marks My plans current in the Account navigation" time="0.3792129">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="marks Fuel tracker current in the Account navigation" time="0.4074009">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="requires sign in for Orders" time="0.0477716">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="requires sign in for My plans" time="0.0685406">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="requires sign in for Fuel tracker" time="0.0613997">
+        </testcase>
+        <testcase classname="src/test/account.test.tsx" name="labels the tracker as sample data and links to plans and the menu" time="0.4613168">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/admin-api.test.ts" timestamp="2026-12-19T09:32:27.798Z" hostname="LapTopHming" tests="4" failures="0" errors="0" skipped="0" time="0.0609643">
+        <testcase classname="src/test/admin-api.test.ts" name="Admin API &gt; sends the session credential and rejects a malformed success response" time="0.0329004">
+        </testcase>
+        <testcase classname="src/test/admin-api.test.ts" name="Admin API &gt; keeps unfinished-order confirmation separate from other failures" time="0.0038169">
+        </testcase>
+        <testcase classname="src/test/admin-api.test.ts" name="Admin API &gt; notifies the session guard when a previously issued token belongs to a locked account" time="0.0126578">
+        </testcase>
+        <testcase classname="src/test/admin-api.test.ts" name="Admin API &gt; does not expire a new session when an earlier account&apos;s request finishes late" time="0.0048123">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/admin-catalog.test.tsx" timestamp="2026-12-19T09:32:27.800Z" hostname="LapTopHming" tests="7" failures="0" errors="0" skipped="0" time="6.0890982">
+        <testcase classname="src/test/admin-catalog.test.tsx" name="lists meal goals and VND prices and sends the selected goal filter" time="1.9696941">
+        </testcase>
+        <testcase classname="src/test/admin-catalog.test.tsx" name="posts a meal with numeric price, calories and macros and disables submit while saving" time="1.1454361">
+        </testcase>
+        <testcase classname="src/test/admin-catalog.test.tsx" name="displays option macro changes and submits signed numeric edits and zero" time="0.7350515">
+        </testcase>
+        <testcase classname="src/test/admin-catalog.test.tsx" name="shows the validation issue and keeps entered values for correction" time="0.5468445">
+        </testcase>
+        <testcase classname="src/test/admin-catalog.test.tsx" name="shows the server&apos;s count when category deletion is blocked" time="0.9741565">
+        </testcase>
+        <testcase classname="src/test/admin-catalog.test.tsx" name="places a duplicate category error on the name field" time="0.2728319">
+        </testcase>
+        <testcase classname="src/test/admin-catalog.test.tsx" name="sends a signed stock delta and displays insufficient stock without closing the dialog" time="0.4367431">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/admin-customers.test.tsx" timestamp="2026-12-19T09:32:27.803Z" hostname="LapTopHming" tests="6" failures="0" errors="0" skipped="0" time="1.5067117">
+        <testcase classname="src/test/admin-customers.test.tsx" name="keeps delivery and plan calendar dates unchanged in UTC" time="0.5094363">
+        </testcase>
+        <testcase classname="src/test/admin-customers.test.tsx" name="keeps delivery and plan calendar dates unchanged in Asia/Ho_Chi_Minh" time="0.1387569">
+        </testcase>
+        <testcase classname="src/test/admin-customers.test.tsx" name="keeps delivery and plan calendar dates unchanged in America/Los_Angeles" time="0.1526531">
+        </testcase>
+        <testcase classname="src/test/admin-customers.test.tsx" name="returns keyboard focus to the customer action when the profile closes" time="0.2711192">
+        </testcase>
+        <testcase classname="src/test/admin-customers.test.tsx" name="requires review of server-reported unfinished orders before resubmitting a lock" time="0.242997">
+        </testcase>
+        <testcase classname="src/test/admin-customers.test.tsx" name="shows independent profile/order/plan states and can retry a failed history section" time="0.1830752">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/admin-mobile-navigation.test.tsx" timestamp="2026-12-19T09:32:27.806Z" hostname="LapTopHming" tests="3" failures="0" errors="0" skipped="0" time="0.74268">
+        <testcase classname="src/test/admin-mobile-navigation.test.tsx" name="closes with Escape and restores focus to the menu trigger" time="0.5019236">
+        </testcase>
+        <testcase classname="src/test/admin-mobile-navigation.test.tsx" name="closes when a navigation item is selected" time="0.1367174">
+        </testcase>
+        <testcase classname="src/test/admin-mobile-navigation.test.tsx" name="dismisses the mobile modal when the viewport switches to desktop" time="0.0959855">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/app-routing.test.tsx" timestamp="2026-12-19T09:32:27.807Z" hostname="LapTopHming" tests="2" failures="0" errors="0" skipped="0" time="0.0329075">
+        <testcase classname="src/test/app-routing.test.tsx" name="App routing &gt; matches a page for / instead of falling back to not found" time="0.0247559">
+        </testcase>
+        <testcase classname="src/test/app-routing.test.tsx" name="App routing &gt; matches a dedicated admin workspace route" time="0.0032784">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/cart-checkout-payment.test.tsx" timestamp="2026-12-19T09:32:27.808Z" hostname="LapTopHming" tests="3" failures="0" errors="0" skipped="0" time="2.3270204">
+        <testcase classname="src/test/cart-checkout-payment.test.tsx" name="cart checkout with VNPay &gt; sends ONLINE and opens the VNPay Sandbox page" time="1.1623137">
+        </testcase>
+        <testcase classname="src/test/cart-checkout-payment.test.tsx" name="cart checkout with VNPay &gt; does not follow a redirect to another origin and offers a retry" time="0.5902258">
+        </testcase>
+        <testcase classname="src/test/cart-checkout-payment.test.tsx" name="cart checkout with VNPay &gt; shows a retry when checkout returns no payment URL" time="0.5655319">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/catalog-api.test.ts" timestamp="2026-12-19T09:32:27.810Z" hostname="LapTopHming" tests="4" failures="0" errors="0" skipped="0" time="0.0935172">
+        <testcase classname="src/test/catalog-api.test.ts" name="decodes NUMERIC strings while preserving bigint identifiers, zero and false" time="0.0446729">
+        </testcase>
+        <testcase classname="src/test/catalog-api.test.ts" name="decodes option prices, signed macro adjustments and product prices from the API" time="0.0173232">
+        </testcase>
+        <testcase classname="src/test/catalog-api.test.ts" name="rejects malformed numeric strings instead of displaying zero" time="0.018478">
+        </testcase>
+        <testcase classname="src/test/catalog-api.test.ts" name="preserves specific validation issues and resource not-found messages" time="0.0077286">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/customer-orders-payment.test.tsx" timestamp="2026-12-19T09:32:27.811Z" hostname="LapTopHming" tests="3" failures="0" errors="0" skipped="0" time="1.2222875">
+        <testcase classname="src/test/customer-orders-payment.test.tsx" name="customer orders payment &gt; shows the real payment method and offers Pay now only for unpaid online orders" time="0.6227791">
+        </testcase>
+        <testcase classname="src/test/customer-orders-payment.test.tsx" name="customer orders payment &gt; does not follow an untrusted URL and reports backend refusals" time="0.2834302">
+        </testcase>
+        <testcase classname="src/test/customer-orders-payment.test.tsx" name="customer orders payment &gt; hides self-cancellation for a paid online order" time="0.3077246">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/meal-customization.test.ts" timestamp="2026-12-19T09:32:27.812Z" hostname="LapTopHming" tests="4" failures="0" errors="0" skipped="0" time="0.0096032">
+        <testcase classname="src/test/meal-customization.test.ts" name="meal customization estimates &gt; updates price, calories, and protein for the selected chicken and beef portions" time="0.0042797">
+        </testcase>
+        <testcase classname="src/test/meal-customization.test.ts" name="meal customization estimates &gt; leaves the base meal totals unchanged with no add-ons" time="0.000646">
+        </testcase>
+        <testcase classname="src/test/meal-customization.test.ts" name="meal customization estimates &gt; keeps the three requested demo meals and their exact USD prices and macros" time="0.0008107">
+        </testcase>
+        <testcase classname="src/test/meal-customization.test.ts" name="meal customization estimates &gt; uses the four requested order statuses" time="0.0004968">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/menu-api.test.ts" timestamp="2026-12-19T09:32:27.815Z" hostname="LapTopHming" tests="3" failures="0" errors="0" skipped="0" time="0.050436">
+        <testcase classname="src/test/menu-api.test.ts" name="uses the public API origin, escapes path segments and leaves the admin session alone" time="0.0297592">
+        </testcase>
+        <testcase classname="src/test/menu-api.test.ts" name="distinguishes a server outage from an unexpected successful response" time="0.012017">
+        </testcase>
+        <testcase classname="src/test/menu-api.test.ts" name="preserves query cancellation instead of treating it as an outage" time="0.0034973">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/payment-api.test.ts" timestamp="2026-12-19T09:32:27.816Z" hostname="LapTopHming" tests="5" failures="0" errors="0" skipped="0" time="0.0568815">
+        <testcase classname="src/test/payment-api.test.ts" name="vnpayRedirectUrl &gt; accepts only https URLs on the VNPay Sandbox origin" time="0.0090873">
+        </testcase>
+        <testcase classname="src/test/payment-api.test.ts" name="canPayOnline &gt; matches the backend rule for creating a payment URL" time="0.001813">
+        </testcase>
+        <testcase classname="src/test/payment-api.test.ts" name="payment API client &gt; sends the selected payment method and the stored token" time="0.0252363">
+        </testcase>
+        <testcase classname="src/test/payment-api.test.ts" name="payment API client &gt; defaults checkout to cash on delivery" time="0.0079527">
+        </testcase>
+        <testcase classname="src/test/payment-api.test.ts" name="payment API client &gt; creates a VNPay payment and reads the payment status of an order" time="0.0068478">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/payment-result.test.tsx" timestamp="2026-12-19T09:32:27.818Z" hostname="LapTopHming" tests="14" failures="0" errors="0" skipped="0" time="1.7679413">
+        <testcase classname="src/test/payment-result.test.tsx" name="payment result search &gt; keeps a valid order_id and VNPay&apos;s result only as a known hint" time="0.0272149">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; shows a confirmed payment, the next steps and the order summary" time="0.4287268">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; keeps the payment state visible when the order summary fails to load" time="0.1924537">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; waits for VNPay, polls every 3 seconds and shows the confirmation" time="0.091732">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; stops polling after about a minute and lets the customer check again" time="0.1356818">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; keeps polling when VNPay says success but the backend is still PENDING" time="0.0750378">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; does not poll when VNPay returned failed and the backend is still PENDING" time="0.1482067">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; does not poll when VNPay returned invalid and the backend is still PENDING" time="0.1543525">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; hides the retry for a returned-unpaid order the backend will not let you pay" time="0.0832586">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; shows a failed payment even when VNPay&apos;s query said success, and retries safely" time="0.1096689">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; hides the retry when the backend does not allow another payment" time="0.0585374">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; asks the customer to sign in without a session or after 401" time="0.0626226">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; reports a network error and retries the status check" time="0.1281362">
+        </testcase>
+        <testcase classname="src/test/payment-result.test.tsx" name="PaymentResult &gt; explains a missing order id and an order from another account" time="0.0626289">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/signup.test.tsx" timestamp="2026-12-19T09:32:27.823Z" hostname="LapTopHming" tests="1" failures="0" errors="0" skipped="0" time="0.7781359">
+        <testcase classname="src/test/signup.test.tsx" name="submits a matching signup and shows a recoverable duplicate-email error" time="0.7719136">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/storefront-menu.test.tsx" timestamp="2026-12-19T09:32:27.823Z" hostname="LapTopHming" tests="18" failures="0" errors="0" skipped="0" time="10.153376">
+        <testcase classname="src/test/storefront-menu.test.tsx" name="renders public meals, formats nutrition and VND, and falls back for a broken photo" time="1.0323061">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="restores URL filters, applies nutrition ranges, debounces search, and clears empty results" time="2.2103845">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="opens numbered pages, retries errors without sample previews, and restores the previous page with Back" time="0.8896151">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="shows clearly labelled sample previews on network failure and live meals after retry" time="0.545019">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="shows a rejected request without displaying sample previews" time="0.1526866">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="shows meal details and compares original with adjusted price and all four macros" time="1.4015637">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="floors customized prices and all four macros at zero" time="0.5968622">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="marks a paused meal unavailable and does not fetch options for it" time="0.0959176">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="shows meal not found for a nonnumeric route without calling the API" time="0.0530636">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="offers a link back to the menu when the meal API returns 400" time="0.0904909">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="offers a link back to the menu when the meal API returns 404" time="0.0871906">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="links the homepage hero, goal cards, featured meals and plan summary to their routes" time="1.1562153">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="opens mobile navigation, marks the current page and swaps Sign in for Account" time="0.4804171">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="offers sign-in on a guest quick add without contacting the cart" time="0.2234293">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="adds a menu meal without a removed portion-grams control" time="0.276812">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="does not render the removed portion-grams controls on menu cards" time="0.1599864">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="adds selected customization options without passing extra grams" time="0.3951578">
+        </testcase>
+        <testcase classname="src/test/storefront-menu.test.tsx" name="passes selected option IDs to the signed-in cart" time="0.2994909">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/subscriptions.test.tsx" timestamp="2026-12-19T09:32:27.829Z" hostname="LapTopHming" tests="4" failures="0" errors="0" skipped="0" time="3.6962596">
+        <testcase classname="src/test/subscriptions.test.tsx" name="Subscription start/end date validation &gt; computes inclusive end dates across month boundaries without timezone drift" time="0.0061069">
+        </testcase>
+        <testcase classname="src/test/subscriptions.test.tsx" name="Subscription start/end date validation &gt; enforces the allowed start window and prevents overlapping active or pending plans" time="0.0051165">
+        </testcase>
+        <testcase classname="src/test/subscriptions.test.tsx" name="Customer SubscriptionPlans and checkout &gt; displays 7-day and 30-day plans with gifts, validates start/end dates, and submits checkout" time="3.4119122">
+        </testcase>
+        <testcase classname="src/test/subscriptions.test.tsx" name="Admin SubscriptionManager &gt; lists active customer subscriptions and configures subscription plans" time="0.2641207">
+        </testcase>
+    </testsuite>
+</testsuites>
